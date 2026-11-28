@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>班級差勤統計系統</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              950: '#060c18',
+              900: '#0b132b',
+              800: '#1c2541',
+              700: '#273459',
+              600: '#3a506b',
+            },
+            tactical: {
+              cyan: '#38bdf8',
+              amber: '#f59e0b',
+              emerald: '#10b981',
+              rose: '#f43f5e',
+              purple: '#a855f7'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 自訂捲軸與軍風科技感微調 */
+    body {
+      background-color: #060c18;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(28, 37, 65, 0.85), rgba(11, 19, 43, 0.95));
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5);
+    }
+    .btn-tactile {
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-tactile:active {
+      transform: scale(0.97);
+    }
+    /* 隱藏水平捲軸但保留滑動功能 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16 selection:bg-sky-500 selection:text-white">
+
+  <!-- 頂部導航與日期/全局操作列 -->
+  <header class="sticky top-0 z-30 bg-navy-950/90 backdrop-blur-md border-b border-sky-500/20 px-3 py-3 sm:px-6">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 font-black text-lg">
+          勤
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-wide text-white flex items-center gap-2">
+            班級差勤統計系統
+            <span id="todayBadge" class="text-xs font-normal px-2 py-0.5 rounded-full bg-navy-800 text-sky-300 border border-sky-500/30"></span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">全隊 187 員即時差勤管控與報表自動彙整</p>
+        </div>
+      </div>
+
+      <!-- 頂部功能按鈕群 -->
+      <div class="flex items-center gap-2">
+        <button onclick="openFixedDispatchModal()" class="btn-tactile px-3 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-400/40 text-purple-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+          <span>🛡️ 固定外派設定</span>
+          <span id="fixedCountBadge" class="px-1.5 py-0.5 rounded-md bg-purple-500/30 text-purple-100 text-xs font-bold">0</span>
+        </button>
+        <button onclick="openCustomDutyModal()" class="btn-tactile px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+          <span>⚙️ 公差項目</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-3 sm:px-6 pt-4 space-y-5">
+
+    <!-- 1. 時間點切換與快捷控制列 -->
+    <section class="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <!-- 5個時間點頁籤 -->
+        <div class="grid grid-cols-5 gap-1.5 sm:gap-2 bg-navy-950/80 p-1.5 rounded-xl border border-slate-700/60 w-full sm:w-auto">
+          <button data-time="0740" onclick="switchTimeSlot('0740')" class="time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center transition-all">0740</button>
+          <button data-time="1200" onclick="switchTimeSlot('1200')" class="time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center transition-all">1200</button>
+          <button data-time="1330" onclick="switchTimeSlot('1330')" class="time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center transition-all">1330</button>
+          <button data-time="1700" onclick="switchTimeSlot('1700')" class="time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center transition-all">1700</button>
+          <button data-time="1930" onclick="switchTimeSlot('1930')" class="time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center transition-all">1930</button>
+        </div>
+
+        <!-- 時段批次操作按鈕 -->
+        <div class="grid grid-cols-2 sm:flex items-center gap-2">
+          <button id="copyPrevBtn" onclick="copyFromPreviousSlot()" class="btn-tactile px-3 py-2.5 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-400/40 text-sky-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
+            <span>📋 複製前一時段</span>
+          </button>
+          <button onclick="askResetCurrentSlot()" class="btn-tactile px-3 py-2.5 rounded-xl bg-slate-700/50 hover:bg-slate-700/80 border border-slate-500/40 text-slate-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
+            <span>🔄 重置(留固定外派)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. 全隊即時總人數儀表板 -->
+      <div class="grid grid-cols-5 gap-2 sm:gap-3 pt-1">
+        <div class="bg-navy-950/90 border border-slate-700/70 rounded-xl p-2.5 sm:p-3.5 text-center">
+          <div class="text-[11px] sm:text-xs text-slate-400 font-medium">全隊應到</div>
+          <div id="statTotal" class="text-xl sm:text-3xl font-black text-white mt-0.5">187</div>
+        </div>
+        <div class="bg-emerald-950/40 border border-emerald-500/40 rounded-xl p-2.5 sm:p-3.5 text-center">
+          <div class="text-[11px] sm:text-xs text-emerald-300 font-medium">目前實到</div>
+          <div id="statPresent" class="text-xl sm:text-3xl font-black text-emerald-400 mt-0.5">187</div>
+        </div>
+        <div class="bg-purple-950/40 border border-purple-500/40 rounded-xl p-2.5 sm:p-3.5 text-center">
+          <div class="text-[11px] sm:text-xs text-purple-300 font-medium">外派人員</div>
+          <div id="statDispatch" class="text-xl sm:text-3xl font-black text-purple-400 mt-0.5">0</div>
+        </div>
+        <div class="bg-amber-950/40 border border-amber-500/40 rounded-xl p-2.5 sm:p-3.5 text-center">
+          <div class="text-[11px] sm:text-xs text-amber-300 font-medium">各類公差</div>
+          <div id="statDuty" class="text-xl sm:text-3xl font-black text-amber-400 mt-0.5">0</div>
+        </div>
+        <div class="bg-rose-950/40 border border-rose-500/40 rounded-xl p-2.5 sm:p-3.5 text-center">
+          <div class="text-[11px] sm:text-xs text-rose-300 font-medium">各類請假</div>
+          <div id="statLeave" class="text-xl sm:text-3xl font-black text-rose-400 mt-0.5">0</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 文字檔與 LINE 接龍自動辨識區 -->
+    <section class="glass-card rounded-2xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-5 rounded-full bg-sky-400"></span>
+          <h2 class="text-base sm:text-lg font-bold text-white">文字檔 / LINE 接龍自動辨識</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="btn-tactile cursor-pointer px-3 py-1.5 rounded-xl bg-navy-700 hover:bg-navy-600 border border-sky-400/30 text-sky-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+            <span>📂 匯入 .txt 檔</span>
+            <input type="file" id="txtFileInput" accept=".txt,text/plain" class="hidden" onchange="handleTxtUpload(event)">
+          </label>
+          <button onclick="clearTextInput()" class="btn-tactile px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs sm:text-sm">
+            清空文字
+          </button>
+        </div>
+      </div>
+
+      <textarea id="rawTextInput" rows="4" placeholder="請在此貼上 LINE 群組差勤接龍或上傳 .txt 檔...&#10;範例：&#10;116人事 黃聖雅 公假、陳文正 餐勤公差&#10;117資管 王科穎 巡水電、呂郁鳴 籃球校隊&#10;專軍115-1 蘇沛蓁 休假" class="w-full rounded-xl bg-navy-950/90 border border-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-400 text-slate-100 placeholder-slate-500 p-3 text-sm sm:text-base leading-relaxed outline-none"></textarea>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+        <div class="text-xs text-slate-400">
+          支援自動匹配：<span class="text-amber-300">班消、餐勤、收尾、燒委、校隊、大美、響委、水電、正課、研習假</span>、請假與外派，同行多狀態自動就近配對。
+        </div>
+        <button onclick="parseAndApplyText()" class="btn-tactile py-3 px-6 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2">
+          <span>⚡ 智慧解析並套用至 [<span id="parseBtnTime">0740</span>]</span>
+        </button>
+      </div>
+
+      <!-- 解析結果回饋與未比對名單提醒區 -->
+      <div id="parseFeedbackBox" class="hidden rounded-xl bg-navy-950/90 border border-slate-700 p-3 space-y-2 text-xs sm:text-sm">
+        <div id="parseSummaryText" class="text-emerald-300 font-semibold"></div>
+        <div id="unmatchedBox" class="hidden p-2.5 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-200 space-y-1">
+          <div class="font-bold flex items-center gap-1.5">
+            <span>⚠️ 未比對到 187 人名冊的疑似姓名（請人工確認）：</span>
+          </div>
+          <div id="unmatchedList" class="flex flex-wrap gap-1.5 pt-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 即時報表輸出與一鍵複製區（置於上方方便手機快速查看與複製） -->
+    <section class="glass-card rounded-2xl p-4 space-y-3 border-sky-400/30">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-5 rounded-full bg-emerald-400"></span>
+          <h2 class="text-base sm:text-lg font-bold text-white">即時統計報表（純人數回報）</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-1.5 text-xs sm:text-sm text-slate-300 bg-navy-950/80 px-2.5 py-1.5 rounded-lg border border-slate-700 cursor-pointer select-none">
+            <input type="checkbox" id="hideZeroSubItems" checked onchange="renderAll()" class="rounded text-sky-500 focus:ring-0">
+            <span>隱藏 0 人細項</span>
+          </label>
+          <button onclick="copyReportToClipboard()" class="btn-tactile py-2.5 px-4 sm:px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/20 flex items-center gap-1.5">
+            <span>📄 一鍵複製報表</span>
+          </button>
+        </div>
+      </div>
+
+      <textarea id="reportOutput" readonly rows="12" class="w-full rounded-xl bg-navy-950 border border-slate-700/80 text-slate-100 font-mono text-xs sm:text-sm p-3.5 leading-relaxed outline-none select-all"></textarea>
+    </section>
+
+    <!-- 5. 班級與人員手動點擊修改區 -->
+    <section class="glass-card rounded-2xl p-4 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-5 rounded-full bg-amber-400"></span>
+          <h2 class="text-base sm:text-lg font-bold text-white">各班級人員差勤明細（點擊人名修改）</h2>
+        </div>
+
+        <!-- 搜尋與展開收合控制 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative flex-1 sm:w-52">
+            <input type="text" id="memberSearchInput" oninput="renderRoster()" placeholder="🔍 搜尋姓名或班級..." class="w-full rounded-xl bg-navy-950 border border-slate-700 focus:border-sky-400 text-slate-100 placeholder-slate-500 px-3 py-2 text-xs sm:text-sm outline-none">
+            <button id="clearSearchBtn" onclick="clearMemberSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs">✕</button>
+          </div>
+          <button onclick="toggleAllClasses(true)" class="btn-tactile px-3 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-slate-600 text-slate-200 text-xs font-semibold">全部展開</button>
+          <button onclick="toggleAllClasses(false)" class="btn-tactile px-3 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-slate-600 text-slate-200 text-xs font-semibold">全部收合</button>
+        </div>
+      </div>
+
+      <!-- 快速筆刷模式列 -->
+      <div class="bg-navy-950/90 border border-slate-700/80 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-sky-300">🖌️ 快速點名筆刷（選定狀態後，直接點擊下方人名即可一鍵套用）：</span>
+          <span id="brushActiveLabel" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">目前：單點彈窗選擇</span>
+        </div>
+        <div id="brushToolbar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <!-- 由 JS 動態生成筆刷按鈕 -->
+        </div>
+      </div>
+
+      <!-- 班級群組容器 -->
+      <div id="rosterContainer" class="space-y-4">
+        <!-- 由 JS 動態生成 116班、117班、專軍115-1班 -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 彈窗 1：單人差勤狀態選擇器 -->
+  <div id="personModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4" onclick="closePersonModal(event)">
+    <div class="glass-card w-full max-w-md rounded-2xl p-5 space-y-4 border-sky-400/40" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <div>
+          <span id="modalPersonClass" class="text-xs text-sky-400 font-semibold"></span>
+          <h3 id="modalPersonName" class="text-xl font-black text-white"></h3>
+        </div>
+        <button onclick="closePersonModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+
+      <div id="modalStatusOptions" class="space-y-3 max-h-[65vh] overflow-y-auto pr-1">
+        <!-- 由 JS 動態生成狀態按鈕 -->
+      </div>
+    </div>
+  </div>
+  <!-- 彈窗 2：固定外派名單設定 (大隊部、二隊~六隊) -->
+  <div id="fixedDispatchModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4" onclick="closeFixedDispatchModal(event)">
+    <div class="glass-card w-full max-w-2xl rounded-2xl p-4 sm:p-5 space-y-4 border-purple-400/40 max-h-[90vh] flex flex-col" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3 shrink-0">
+        <div>
+          <h3 class="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+            <span>🛡️ 固定外派名單設定</span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">永久儲存於本機，重置或新的一天將自動帶入對應單位</p>
+        </div>
+        <button onclick="closeFixedDispatchModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+
+      <!-- 同步與篩選工具 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <button onclick="syncCurrentDispatchToFixed()" class="btn-tactile px-3 py-2 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-400/50 text-purple-200 text-xs font-semibold">
+          📥 將目前時段外派同步為固定名單
+        </button>
+        <button onclick="applyFixedToCurrentSlot()" class="btn-tactile px-3 py-2 rounded-xl bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-sky-200 text-xs font-semibold">
+          📤 立即套用固定名單至目前時段
+        </button>
+      </div>
+
+      <!-- 選擇要編輯的外派單位頁籤（新增大隊部於最前方，手機3欄、電腦6欄自適應） -->
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 bg-navy-950 p-1.5 rounded-xl border border-slate-700 shrink-0">
+        <button data-team="大隊部" onclick="switchFixedTeamTab('大隊部')" class="fixed-team-tab btn-tactile py-2 px-1 rounded-lg text-xs sm:text-sm font-bold">大隊部 (<span id="teamCount-大隊部">0</span>)</button>
+        <button data-team="二隊" onclick="switchFixedTeamTab('二隊')" class="fixed-team-tab btn-tactile py-2 px-1 rounded-lg text-xs sm:text-sm font-bold">二隊 (<span id="teamCount-二隊">0</span>)</button>
+        <button data-team="三隊" onclick="switchFixedTeamTab('三隊')" class="fixed-team-tab btn-tactile py-2 px-1 rounded-lg text-xs sm:text-sm font-bold">三隊 (<span id="teamCount-三隊">0</span>)</button>
+        <button data-team="四隊" onclick="switchFixedTeamTab('四隊')" class="fixed-team-tab btn-tactile py-2 px-1 rounded-lg text-xs sm:text-sm font-bold">四隊 (<span id="teamCount-四隊">0</span>)</button>
+        <button data-team="五隊" onclick="switchFixedTeamTab('五隊')" class="fixed-team-tab btn-tactile py-2 px-1 rounded-lg text-xs sm:text-sm font-bold">五隊 (<span id="teamCount-五隊">0</span>)</button>
+        <button data-team="六隊" onclick="switchFixedTeamTab('六隊')" class="fixed-team-tab btn-tactile py-2 px-1 rounded-lg text-xs sm:text-sm font-bold">六隊 (<span id="teamCount-六隊">0</span>)</button>
+      </div>
+
+      <!-- 搜尋框 -->
+      <div class="shrink-0">
+        <input type="text" id="fixedSearchInput" oninput="renderFixedDispatchList()" placeholder="🔍 搜尋姓名或班級以勾選加入..." class="w-full rounded-xl bg-navy-950 border border-slate-700 focus:border-purple-400 text-slate-100 placeholder-slate-500 px-3 py-2 text-sm outline-none">
+      </div>
+
+      <!-- 人員勾選清單 -->
+      <div id="fixedMemberListContainer" class="flex-1 overflow-y-auto space-y-3 pr-1">
+        <!-- 由 JS 動態生成 -->
+      </div>
+
+      <div class="pt-2 border-t border-slate-700 flex justify-end shrink-0">
+        <button onclick="closeFixedDispatchModal()" class="btn-tactile px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-sm">
+          完成並關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 3：自訂公差項目管理 -->
+  <div id="customDutyModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4" onclick="closeCustomDutyModal(event)">
+    <div class="glass-card w-full max-w-md rounded-2xl p-5 space-y-4 border-amber-400/40" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <h3 class="text-lg font-black text-white">⚙️ 公差項目管理</h3>
+        <button onclick="closeCustomDutyModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+
+      <div class="space-y-2">
+        <label class="text-xs text-slate-300 font-semibold">新增自訂公差名稱（支援自動文字解析）：</label>
+        <div class="flex gap-2">
+          <input type="text" id="newCustomDutyInput" placeholder="例如：器材公差、打飯..." class="flex-1 rounded-xl bg-navy-950 border border-slate-700 focus:border-amber-400 text-white px-3 py-2 text-sm outline-none">
+          <button onclick="addCustomDutyItem()" class="btn-tactile px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-bold text-sm">新增</button>
+        </div>
+      </div>
+
+      <div class="space-y-2 max-h-64 overflow-y-auto">
+        <div class="text-xs text-slate-400">內建公差（不可刪除）：</div>
+        <div id="builtinDutyTags" class="flex flex-wrap gap-1.5"></div>
+
+        <div class="text-xs text-slate-400 pt-2">自訂公差（刪除時該狀態人員自動轉為實到）：</div>
+        <div id="customDutyTags" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 4：自訂確認對話框（取代 confirm()） -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="glass-card w-full max-w-sm rounded-2xl p-5 space-y-4 border-sky-400/40">
+      <h3 id="confirmTitle" class="text-lg font-bold text-white">確認操作</h3>
+      <p id="confirmMessage" class="text-sm text-slate-300 leading-relaxed"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfirmModal()" class="btn-tactile px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold">取消</button>
+        <button id="confirmOkBtn" class="btn-tactile px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示訊息條 -->
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 完整 187 人名冊資料庫（嚴格核對無遺漏）
+    // =========================================================================
+    const ROSTER_GROUPS = [
+      {
+        groupName: '116 班',
+        classes: [
+          { id: '116雷達', name: '116雷達', members: ['歐智賢','賴昱嘉','蔣豐懋','趙百睿','吳宗祐','葉峻瑜'] },
+          { id: '116通訊', name: '116通訊', members: ['潘得銘','詹世譁','許一晨','徐敏宗','黃昭融','羅欽瑋','温梧淮','葉政庭','許惠琳','黃唯蓁','陳詠琪','嚴天鴻','陳冠緯','蔡雨容','陳明秀','潘謙平','花洺葟'] },
+          { id: '116航電', name: '116航電', members: ['江驊庭','林昆憲','湯淞棋','李臆全','陳昱熙','林瑞堂','楊人龍','梁浩瑋','孫奕翔','陳裕詳','謝文杰','程振彥'] },
+          { id: '116氣象', name: '116氣象', members: ['黃逸軒','陳勝利','林柏宇','陳昀澤','李沛萱','黃馨','陳芯媛','陳昀暄','李臆立','邱珮淇'] },
+          { id: '116人事', name: '116人事', members: ['陳文正','韋秉言','楊仲凱','吳倫威','黃聖雅','黃亭儀','許瑜容','許怡婷','蘇鈺茗','彭于宸','林慧貞','黃士朋','郭韋志','彭毓婷','邱硯杰','蘇柔云','曾維德'] },
+          { id: '116資管', name: '116資管', members: ['黃喬偉','蔡峻輔','陽雲皓','鍾迪軒','李宗諭','戴佾訓','蔣立人','郭庭佑','梁天馨','王彥','蔡宜玹','陳玉萍','林琬雯','洪昱榮'] },
+          { id: '116後管', name: '116後管', members: ['黎力嘉','許傑程','蘇俊嘉','廖予嫣','藍沉芹','蔡琇淳','施宇倫','陳采瑜','曹瑞瑜','潘琦'] }
+        ]
+      },
+      {
+        groupName: '117 班',
+        classes: [
+          { id: '117雷達', name: '117雷達', members: ['林士鎰','張爾鑠','陳德修','李懿純','林祥宜','胡嘉芸','梁品渝','黃秋燕','鄭宇謙'] },
+          { id: '117通訊', name: '117通訊', members: ['杜志鑫','林宏昇','林穎','曹勝文','許志鵬','陳孫紹傑','楊于霆','鄭而凱','邱宇婕','張瀞蔆'] },
+          { id: '117航電', name: '117航電', members: ['尤于綸','朱子雋','吳宥慶','李駿諵','林家宇','邱文謙','徐旭東','高峻傑','張天成','郭昶邑','游家杰','譚博謙','莊俐鈴','蔡郁潔','林曜慶'] },
+          { id: '117氣象', name: '117氣象', members: ['杜權恩','汪柏先','高亮宇','高海峻','崔詠豪','楊翔竣','張馨予','陳奕嫻','盧姿瑜','蕭楚軒','羅國瑜'] },
+          { id: '117人事', name: '117人事', members: ['吳紘睿','陳宇唐','陳信瑋','陳冠良','湯士緯','詹揚正','嚴可涵','黃威捷'] },
+          { id: '117資管', name: '117資管', members: ['王科穎','呂郁鳴','李承陽','林承甫','林建佑','柳雅翰','連瑞祥','陳育倫','陳佳㝝','田怡華','林紋菁','沈起安'] },
+          { id: '117後管', name: '117後管', members: ['朱國源','李誠瑋','許禮鈞','廖一錡','蔣榮蒼','劉芳妤','王昱翔'] }
+        ]
+      },
+      {
+        groupName: '專軍115-1 班',
+        classes: [
+          { id: '海軍測量', name: '海軍測量', members: ['蘇沛蓁','李璇','鄭宇任','陳冠彰','陳以禎','林柔君','黃詩芸'] },
+          { id: '攔管', name: '攔管', members: ['楊竣淞','賴智巧','孟繁宇','溫珮汝','朱靜茹','施嘉峻','邱鈺茹','張哲誌','謝丞恩','張紹芃'] },
+          { id: '通資電', name: '通資電', members: ['許雅鈴','黃佳勻','郭峻廷','蔡言濬','劉佳瑩','許瑜珊','潘姿怡','曾紫楹','簡雅偵','楊羚莉','賴建宏','洪唸芩'] }
+        ]
+      }
+    ];
+
+    // 建立扁平化名冊索引與快速查詢表
+    const ALL_MEMBERS = []; // { id: '116雷達_歐智賢', name: '歐智賢', classId: '116雷達', groupName: '116 班' }
+    const NAME_TO_MEMBERS = new Map(); // name -> array of member objects (處理萬一有同名)
+    ROSTER_GROUPS.forEach(group => {
+      group.classes.forEach(cls => {
+        cls.members.forEach(name => {
+          const memberObj = {
+            id: `${cls.id}_${name}`,
+            name: name,
+            classId: cls.id,
+            className: cls.name,
+            groupName: group.groupName
+          };
+          ALL_MEMBERS.push(memberObj);
+          if (!NAME_TO_MEMBERS.has(name)) {
+            NAME_TO_MEMBERS.set(name, []);
+          }
+          NAME_TO_MEMBERS.get(name).push(memberObj);
+        });
+      });
+    });
+
+    // =========================================================================
+    // 2. 狀態定義與關鍵字同義詞庫
+    // =========================================================================
+    const TIME_SLOTS = ['0740', '1200', '1330', '1700', '1930'];
+    const DISPATCH_TEAMS = ['大隊部', '二隊', '三隊', '四隊', '五隊', '六隊'];
+    const BUILTIN_DUTIES = ['班消', '餐勤', '收尾', '燒委', '校隊', '大美', '響委', '水電', '正課', '研習假'];
+    const LEAVE_TYPES = ['公假', '休假', '事假', '病假'];
+
+    // 同義詞與延伸詞對應表 (長詞優先比對)
+    const KEYWORD_SYNONYMS = [
+      // 外派（新增大隊部相關延伸詞）
+      { pattern: '外派大隊部', status: '大隊部' }, { pattern: '大隊部', status: '大隊部' }, { pattern: '外派大隊', status: '大隊部' }, { pattern: '大隊', status: '大隊部' },
+      { pattern: '外派二隊', status: '二隊' }, { pattern: '二隊', status: '二隊' },
+      { pattern: '外派三隊', status: '三隊' }, { pattern: '三隊', status: '三隊' },
+      { pattern: '外派四隊', status: '四隊' }, { pattern: '四隊', status: '四隊' },
+      { pattern: '外派五隊', status: '五隊' }, { pattern: '五隊', status: '五隊' },
+      { pattern: '外派六隊', status: '六隊' }, { pattern: '六隊', status: '六隊' },
+      // 公差延伸詞
+      { pattern: '巡水電', status: '水電' }, { pattern: '水電公差', status: '水電' }, { pattern: '水電', status: '水電' },
+      { pattern: '籃球校隊', status: '校隊' }, { pattern: '排球校隊', status: '校隊' }, { pattern: '校隊練習', status: '校隊' }, { pattern: '校隊集訓', status: '校隊' }, { pattern: '校隊公差', status: '校隊' }, { pattern: '校隊', status: '校隊' },
+      { pattern: '大美公差', status: '大美' }, { pattern: '大美', status: '大美' },
+      { pattern: '打餐勤', status: '餐勤' }, { pattern: '餐勤公差', status: '餐勤' }, { pattern: '餐勤', status: '餐勤' },
+      { pattern: '班消公差', status: '班消' }, { pattern: '班消', status: '班消' },
+      { pattern: '收尾公差', status: '收尾' }, { pattern: '收尾', status: '收尾' },
+      { pattern: '燒委公差', status: '燒委' }, { pattern: '燒委', status: '燒委' },
+      { pattern: '響委公差', status: '響委' }, { pattern: '音響', status: '響委' }, { pattern: '響委', status: '響委' },
+      { pattern: '上正課', status: '正課' }, { pattern: '正課公差', status: '正課' }, { pattern: '正課', status: '正課' },
+      { pattern: '研習假', status: '研習假' }, { pattern: '研習', status: '研習假' },
+      // 請假
+      { pattern: '公假', status: '公假' },
+      { pattern: '休假', status: '休假' }, { pattern: '慰休', status: '休假' }, { pattern: '補休', status: '休假' },
+      { pattern: '事假', status: '事假' },
+      { pattern: '病假', status: '病假' }, { pattern: '就醫', status: '病假' }, { pattern: '看診', status: '病假' },
+      // 實到復原詞
+      { pattern: '實到', status: '實到' }, { pattern: '銷假', status: '實到' }, { pattern: '歸隊', status: '實到' }
+    ];
+
+    // =========================================================================
+    // 3. 應用程式狀態 (State & LocalStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'attendance_system_v1';
+
+    let appState = {
+      dateStr: getTodayDateString(),
+      currentTimeSlot: '0740',
+      // fixedDispatch: { memberId: '二隊' | '三隊' | ... }
+      fixedDispatch: {},
+      // customDuties: ['器材', ...]
+      customDuties: [],
+      // records: { '0740': { memberId: '實到' | '二隊' | '班消' | ... }, ... }
+      records: {
+        '0740': {},
+        '1200': {},
+        '1330': {},
+        '1700': {},
+        '1930': {}
+      }
+    };
+
+    // UI 暫存狀態
+    let activeBrushStatus = null; // null 代表點擊人名開彈窗；字串代表直接套用該狀態
+    let expandedClasses = new Set(); // 記錄展開的班級 ID
+    let activeModalMemberId = null;
+    let activeFixedTeamTab = '大隊部';
+
+    function getTodayDateString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState.fixedDispatch = parsed.fixedDispatch || {};
+          appState.customDuties = Array.isArray(parsed.customDuties) ? parsed.customDuties : [];
+          appState.currentTimeSlot = TIME_SLOTS.includes(parsed.currentTimeSlot) ? parsed.currentTimeSlot : '0740';
+
+          const today = getTodayDateString();
+          if (parsed.dateStr === today && parsed.records) {
+            appState.dateStr = today;
+            TIME_SLOTS.forEach(slot => {
+              appState.records[slot] = parsed.records[slot] || {};
+            });
+          } else {
+            // 跨日自動建立新的一天，並自動帶入固定外派名單
+            appState.dateStr = today;
+            TIME_SLOTS.forEach(slot => {
+              appState.records[slot] = { ...appState.fixedDispatch };
+            });
+            showToast(`已切換至今日 (${today}) 並自動帶入固定外派名單`);
+          }
+        } else {
+          // 首次使用初始化
+          TIME_SLOTS.forEach(slot => {
+            appState.records[slot] = {};
+          });
+        }
+      } catch (e) {
+        console.error('讀取 localStorage 失敗:', e);
+      }
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.error('儲存 localStorage 失敗:', e);
+      }
+    }
+
+    // 取得某員在當前時段的狀態（預設為 '實到'）
+    function getMemberStatus(memberId, slot = appState.currentTimeSlot) {
+      return appState.records[slot][memberId] || '實到';
+    }
+
+    // 設定某員在當前時段的狀態
+    function setMemberStatus(memberId, status, slot = appState.currentTimeSlot) {
+      if (status === '實到') {
+        delete appState.records[slot][memberId];
+      } else {
+        appState.records[slot][memberId] = status;
+      }
+    }
+
+    // 取得所有可用公差列表（內建 + 自訂）
+    function getAllDuties() {
+      return [...BUILTIN_DUTIES, ...appState.customDuties];
+    }
+
+    // =========================================================================
+    // 4. 狀態樣式配色輔助函式
+    // =========================================================================
+    function getStatusCategory(status) {
+      if (status === '實到') return 'present';
+      if (DISPATCH_TEAMS.includes(status)) return 'dispatch';
+      if (LEAVE_TYPES.includes(status)) return 'leave';
+      return 'duty';
+    }
+
+    function getStatusBadgeStyle(status) {
+      const cat = getStatusCategory(status);
+      switch (cat) {
+        case 'present':
+          return 'bg-navy-900/90 border-slate-700 text-slate-200 hover:border-emerald-400/60';
+        case 'dispatch':
+          return 'bg-purple-950/80 border-purple-400/70 text-purple-200 shadow-sm shadow-purple-500/20';
+        case 'duty':
+          return 'bg-amber-950/80 border-amber-400/70 text-amber-200 shadow-sm shadow-amber-500/20';
+        case 'leave':
+          return 'bg-rose-950/80 border-rose-400/70 text-rose-200 shadow-sm shadow-rose-500/20';
+      }
+    }
+
+    function getStatusTagColor(status) {
+      const cat = getStatusCategory(status);
+      switch (cat) {
+        case 'present': return 'bg-emerald-500/20 text-emerald-300';
+        case 'dispatch': return 'bg-purple-500/30 text-purple-200';
+        case 'duty': return 'bg-amber-500/30 text-amber-200';
+        case 'leave': return 'bg-rose-500/30 text-rose-200';
+      }
+    }
+
+    // =========================================================================
+    // 5. 核心介面渲染 (時間頁籤、儀表板、報表、班級名單)
+    // =========================================================================
+    function renderAll() {
+      document.getElementById('todayBadge').textContent = appState.dateStr;
+      document.getElementById('parseBtnTime').textContent = appState.currentTimeSlot;
+      document.getElementById('fixedCountBadge').textContent = Object.keys(appState.fixedDispatch).length;
+
+      renderTimeTabs();
+      renderBrushToolbar();
+      renderDashboardAndReport();
+      renderRoster();
+    }
+
+    function renderTimeTabs() {
+      const idx = TIME_SLOTS.indexOf(appState.currentTimeSlot);
+      const copyPrevBtn = document.getElementById('copyPrevBtn');
+      if (idx <= 0) {
+        copyPrevBtn.disabled = true;
+        copyPrevBtn.classList.add('opacity-40', 'cursor-not-allowed');
+        copyPrevBtn.innerHTML = '<span>📋 無前一時段</span>';
+      } else {
+        copyPrevBtn.disabled = false;
+        copyPrevBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+        copyPrevBtn.innerHTML = `<span>📋 複製 ${TIME_SLOTS[idx - 1]} 狀態</span>`;
+      }
+
+      document.querySelectorAll('.time-tab').forEach(btn => {
+        const t = btn.getAttribute('data-time');
+        if (t === appState.currentTimeSlot) {
+          btn.className = 'time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-black text-sm sm:text-base text-center bg-sky-500 text-navy-950 shadow-md shadow-sky-500/30';
+        } else {
+          btn.className = 'time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center text-slate-300 hover:bg-navy-800';
+        }
+      });
+    }
+
+    function renderBrushToolbar() {
+      const container = document.getElementById('brushToolbar');
+      const allOptions = [
+        { label: '彈窗選擇', val: null },
+        { label: '實到', val: '實到' },
+        ...DISPATCH_TEAMS.map(t => ({ label: t, val: t })),
+        ...getAllDuties().map(d => ({ label: d, val: d })),
+        ...LEAVE_TYPES.map(l => ({ label: l, val: l }))
+      ];
+
+      container.innerHTML = allOptions.map(opt => {
+        const isActive = activeBrushStatus === opt.val;
+        let baseClass = 'btn-tactile shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold border ';
+        if (isActive) {
+          baseClass += 'bg-sky-400 text-navy-950 border-sky-300 shadow-sm';
+        } else if (opt.val === null) {
+          baseClass += 'bg-slate-800 text-slate-200 border-slate-600 hover:bg-slate-700';
+        } else {
+          baseClass += getStatusBadgeStyle(opt.val);
+        }
+        return `<button onclick="setBrushMode(${opt.val === null ? 'null' : `'${opt.val}'`})" class="${baseClass}">${opt.label}</button>`;
+      }).join('');
+
+      const labelEl = document.getElementById('brushActiveLabel');
+      if (activeBrushStatus === null) {
+        labelEl.textContent = '目前：點擊人名開選單';
+        labelEl.className = 'text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300';
+      } else {
+        labelEl.textContent = `筆刷啟用中：【${activeBrushStatus}】`;
+        labelEl.className = 'text-xs px-2 py-0.5 rounded bg-sky-500/30 text-sky-200 font-bold border border-sky-400/40';
+      }
+    }
+
+    function setBrushMode(statusVal) {
+      activeBrushStatus = statusVal;
+      renderBrushToolbar();
+    }
+
+    // =========================================================================
+    // 6. 統計計算與報表產生器（純人數、無姓名）
+    // =========================================================================
+    function renderDashboardAndReport() {
+      const slot = appState.currentTimeSlot;
+      const hideZero = document.getElementById('hideZeroSubItems').checked;
+      const allDuties = getAllDuties();
+
+      let totalAll = ALL_MEMBERS.length; // 187
+      let totalPresent = 0;
+      let totalDispatch = 0;
+      let totalDuty = 0;
+      let totalLeave = 0;
+
+      const dispatchCounts = {};
+      DISPATCH_TEAMS.forEach(t => dispatchCounts[t] = 0);
+
+      const dutyCounts = {};
+      allDuties.forEach(d => dutyCounts[d] = 0);
+
+      const leaveCounts = {};
+      LEAVE_TYPES.forEach(l => leaveCounts[l] = 0);
+
+      const classReportLines = [];
+
+      ROSTER_GROUPS.forEach(group => {
+        classReportLines.push(`【${group.groupName}】`);
+        group.classes.forEach(cls => {
+          const cTotal = cls.members.length;
+          let cPresent = 0;
+          const cStatusMap = {};
+
+          cls.members.forEach(name => {
+            const mId = `${cls.id}_${name}`;
+            const st = getMemberStatus(mId, slot);
+            if (st === '實到') {
+              cPresent++;
+              totalPresent++;
+            } else {
+              cStatusMap[st] = (cStatusMap[st] || 0) + 1;
+              if (DISPATCH_TEAMS.includes(st)) {
+                totalDispatch++;
+                dispatchCounts[st] = (dispatchCounts[st] || 0) + 1;
+              } else if (LEAVE_TYPES.includes(st)) {
+                totalLeave++;
+                leaveCounts[st] = (leaveCounts[st] || 0) + 1;
+              } else {
+                totalDuty++;
+                dutyCounts[st] = (dutyCounts[st] || 0) + 1;
+              }
+            }
+          });
+
+          // 組合單一班級的差勤細項（依照固定順序：外派 -> 公差 -> 請假）
+          const orderedStatuses = [...DISPATCH_TEAMS, ...allDuties, ...LEAVE_TYPES];
+          const detailParts = [];
+          orderedStatuses.forEach(st => {
+            if (cStatusMap[st] && cStatusMap[st] > 0) {
+              detailParts.push(`${st}${cStatusMap[st]}`);
+            }
+          });
+
+          const detailStr = detailParts.length > 0 ? `（${detailParts.join('、')}）` : '';
+          classReportLines.push(`${cls.name}：應到${cTotal} 實到${cPresent}${detailStr}`);
+        });
+        classReportLines.push(''); // 班級群組間空行
+      });
+
+      // 更新頂部儀表板數字
+      document.getElementById('statTotal').textContent = totalAll;
+      document.getElementById('statPresent').textContent = totalPresent;
+      document.getElementById('statDispatch').textContent = totalDispatch;
+      document.getElementById('statDuty').textContent = totalDuty;
+      document.getElementById('statLeave').textContent = totalLeave;
+
+      // 組合全隊總計細項文字
+      const formatSubCounts = (keys, mapObj) => {
+        const arr = [];
+        keys.forEach(k => {
+          const cnt = mapObj[k] || 0;
+          if (!hideZero || cnt > 0) {
+            arr.push(`${k}${cnt}`);
+          }
+        });
+        return arr.length > 0 ? `（${arr.join('、')}）` : '';
+      };
+
+      const dispatchSubStr = formatSubCounts(DISPATCH_TEAMS, dispatchCounts);
+      const dutySubStr = formatSubCounts(allDuties, dutyCounts);
+      const leaveSubStr = formatSubCounts(LEAVE_TYPES, leaveCounts);
+
+      const reportLines = [
+        `【${slot} 差勤統計】`,
+        `全隊總人數：${totalAll}人`,
+        `實到人數：${totalPresent}人`,
+        `外派人數：${totalDispatch}人${dispatchSubStr}`,
+        `公差人數：${totalDuty}人${dutySubStr}`,
+        `請假人數：${totalLeave}人${leaveSubStr}`,
+        `------------------------------`,
+        ...classReportLines
+      ];
+
+      document.getElementById('reportOutput').value = reportLines.join('\n').trim();
+    }
+
+    // =========================================================================
+    // 7. 渲染班級人員名單區塊
+    // =========================================================================
+    function renderRoster() {
+      const container = document.getElementById('rosterContainer');
+      const keyword = document.getElementById('memberSearchInput').value.trim();
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (keyword) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+
+      const slot = appState.currentTimeSlot;
+      let html = '';
+
+      ROSTER_GROUPS.forEach(group => {
+        let groupHtml = '';
+        let groupTotal = 0;
+        let groupPresent = 0;
+
+        group.classes.forEach(cls => {
+          const classMatches = keyword && cls.name.includes(keyword);
+          const filteredMembers = cls.members.filter(name => {
+            if (!keyword || classMatches) return true;
+            return name.includes(keyword);
+          });
+
+          // 計算該班級實際人數統計
+          let cPresent = 0;
+          let cAbsent = 0;
+          cls.members.forEach(name => {
+            const st = getMemberStatus(`${cls.id}_${name}`, slot);
+            if (st === '實到') cPresent++;
+            else cAbsent++;
+          });
+          groupTotal += cls.members.length;
+          groupPresent += cPresent;
+
+          if (keyword && filteredMembers.length === 0) return;
+
+          // 若有搜尋關鍵字或手動展開，則顯示成員按鈕
+          const isExpanded = Boolean(keyword) || expandedClasses.has(cls.id);
+
+          const memberButtonsHtml = filteredMembers.map(name => {
+            const mId = `${cls.id}_${name}`;
+            const st = getMemberStatus(mId, slot);
+            const isFixed = Boolean(appState.fixedDispatch[mId]);
+            const btnStyle = getStatusBadgeStyle(st);
+            const tagColor = getStatusTagColor(st);
+
+            return `
+              <button onclick="handleMemberClick('${mId}')" class="btn-tactile flex items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl border text-left ${btnStyle}">
+                <span class="font-bold text-sm truncate flex items-center gap-1">
+                  ${name}
+                  ${isFixed ? '<span title="固定外派人員" class="text-[10px] text-purple-300">🛡️</span>' : ''}
+                </span>
+                <span class="text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${tagColor}">${st}</span>
+              </button>
+            `;
+          }).join('');
+
+          groupHtml += `
+            <div class="rounded-xl bg-navy-950/75 border border-slate-700/70 overflow-hidden">
+              <button onclick="toggleClassExpand('${cls.id}')" class="w-full px-3.5 py-3 flex items-center justify-between hover:bg-navy-800/50 transition-colors text-left">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-slate-400 text-xs transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}">▶</span>
+                  <span class="font-bold text-white text-sm sm:text-base">${cls.name}</span>
+                  <span class="text-xs text-slate-400">(${cls.members.length}人)</span>
+                </div>
+                <div class="flex items-center gap-2 text-xs font-bold">
+                  <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">實到 ${cPresent}</span>
+                  ${cAbsent > 0 ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">差勤 ${cAbsent}</span>` : ''}
+                </div>
+              </button>
+              ${isExpanded ? `
+                <div class="p-3 pt-1 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+                  ${memberButtonsHtml}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        });
+
+        if (groupHtml) {
+          html += `
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between px-1">
+                <h3 class="text-sm sm:text-base font-black text-sky-300 tracking-wider">${group.groupName}</h3>
+                <span class="text-xs text-slate-400">應到 ${groupTotal} / 實到 ${groupPresent}</span>
+              </div>
+              <div class="space-y-2">
+                ${groupHtml}
+              </div>
+            </div>
+          `;
+        }
+      });
+
+      if (!html) {
+        html = `<div class="text-center py-8 text-slate-400 text-sm">找不到符合「${keyword}」的人員或班級</div>`;
+      }
+
+      container.innerHTML = html;
+    }
+
+    function toggleClassExpand(classId) {
+      if (expandedClasses.has(classId)) {
+        expandedClasses.delete(classId);
+      } else {
+        expandedClasses.add(classId);
+      }
+      renderRoster();
+    }
+
+    function toggleAllClasses(expand) {
+      if (expand) {
+        ROSTER_GROUPS.forEach(g => g.classes.forEach(c => expandedClasses.add(c.id)));
+      } else {
+        expandedClasses.clear();
+      }
+      renderRoster();
+    }
+
+    function clearMemberSearch() {
+      document.getElementById('memberSearchInput').value = '';
+      renderRoster();
+    }
+
+    // =========================================================================
+    // 8. 點擊人名互動（快速筆刷 或 單人狀態彈窗）
+    // =========================================================================
+    function handleMemberClick(memberId) {
+      if (activeBrushStatus !== null) {
+        setMemberStatus(memberId, activeBrushStatus);
+        saveState();
+        renderAll();
+        return;
+      }
+
+      const member = ALL_MEMBERS.find(m => m.id === memberId);
+      if (!member) return;
+
+      activeModalMemberId = memberId;
+      const currentSt = getMemberStatus(memberId);
+
+      document.getElementById('modalPersonClass').textContent = `${member.groupName} · ${member.className}`;
+      document.getElementById('modalPersonName').textContent = `${member.name}（目前：${currentSt}）`;
+
+      const optionsContainer = document.getElementById('modalStatusOptions');
+
+      const renderGroupButtons = (title, items, colorClass) => {
+        return `
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-slate-400">${title}</div>
+            <div class="grid grid-cols-3 gap-2">
+              ${items.map(st => {
+                const isSelected = currentSt === st;
+                return `
+                  <button onclick="selectModalStatus('${st}')" class="btn-tactile py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold border text-center ${
+                    isSelected
+                      ? 'bg-sky-500 text-navy-950 border-sky-300 ring-2 ring-sky-400/50'
+                      : colorClass
+                  }">
+                    ${st}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      };
+
+      optionsContainer.innerHTML =
+        renderGroupButtons('預設狀態', ['實到'], 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200 hover:bg-emerald-900/60') +
+        renderGroupButtons('外派隊別', DISPATCH_TEAMS, 'bg-purple-950/60 border-purple-500/40 text-purple-200 hover:bg-purple-900/60') +
+        renderGroupButtons('公差項目', getAllDuties(), 'bg-amber-950/60 border-amber-500/40 text-amber-200 hover:bg-amber-900/60') +
+        renderGroupButtons('請假項目', LEAVE_TYPES, 'bg-rose-950/60 border-rose-500/40 text-rose-200 hover:bg-rose-900/60');
+
+      const modal = document.getElementById('personModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function selectModalStatus(status) {
+      if (!activeModalMemberId) return;
+      setMemberStatus(activeModalMemberId, status);
+      saveState();
+      closePersonModal();
+      renderAll();
+    }
+
+    function closePersonModal(event) {
+      if (event && event.target !== event.currentTarget) return;
+      const modal = document.getElementById('personModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      activeModalMemberId = null;
+    }
+
+    // =========================================================================
+    // 9. 時間點切換、複製前一時段、重置保留固定外派
+    // =========================================================================
+    function switchTimeSlot(slot) {
+      appState.currentTimeSlot = slot;
+      saveState();
+      renderAll();
+    }
+
+    function copyFromPreviousSlot() {
+      const idx = TIME_SLOTS.indexOf(appState.currentTimeSlot);
+      if (idx <= 0) return;
+      const prevSlot = TIME_SLOTS[idx - 1];
+      appState.records[appState.currentTimeSlot] = { ...appState.records[prevSlot] };
+      saveState();
+      renderAll();
+      showToast(`已成功複製【${prevSlot}】的差勤狀態至【${appState.currentTimeSlot}】`);
+    }
+
+    function askResetCurrentSlot() {
+      const slot = appState.currentTimeSlot;
+      const fixedCount = Object.keys(appState.fixedDispatch).length;
+      showConfirmModal(
+        `重置【${slot}】差勤狀態`,
+        `確定要將【${slot}】的所有公差與請假清空為「實到」，並僅保留已設定的 ${fixedCount} 名固定外派人員嗎？`,
+        () => {
+          appState.records[slot] = { ...appState.fixedDispatch };
+          saveState();
+          renderAll();
+          showToast(`已重置【${slot}】並保留 ${fixedCount} 名固定外派人員`);
+        }
+      );
+    }
+
+    // =========================================================================
+    // 10. 固定外派名單設定功能
+    // =========================================================================
+    function openFixedDispatchModal() {
+      updateFixedTeamCounts();
+      switchFixedTeamTab(activeFixedTeamTab);
+      const modal = document.getElementById('fixedDispatchModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeFixedDispatchModal(event) {
+      if (event && event.target !== event.currentTarget) return;
+      const modal = document.getElementById('fixedDispatchModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      renderAll();
+    }
+
+    function switchFixedTeamTab(team) {
+      activeFixedTeamTab = team;
+      document.querySelectorAll('.fixed-team-tab').forEach(btn => {
+        const t = btn.getAttribute('data-team');
+        if (t === team) {
+          btn.className = 'fixed-team-tab btn-tactile py-2 rounded-lg text-xs sm:text-sm font-black bg-purple-600 text-white shadow';
+        } else {
+          btn.className = 'fixed-team-tab btn-tactile py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:bg-navy-800';
+        }
+      });
+      renderFixedDispatchList();
+    }
+
+    function updateFixedTeamCounts() {
+      const counts = { '大隊部': 0, '二隊': 0, '三隊': 0, '四隊': 0, '五隊': 0, '六隊': 0 };
+      Object.values(appState.fixedDispatch).forEach(team => {
+        if (counts[team] !== undefined) counts[team]++;
+      });
+      DISPATCH_TEAMS.forEach(t => {
+        const el = document.getElementById(`teamCount-${t}`);
+        if (el) el.textContent = counts[t];
+      });
+      document.getElementById('fixedCountBadge').textContent = Object.keys(appState.fixedDispatch).length;
+    }
+
+    function renderFixedDispatchList() {
+      const container = document.getElementById('fixedMemberListContainer');
+      const kw = document.getElementById('fixedSearchInput').value.trim();
+      let html = '';
+
+      ROSTER_GROUPS.forEach(group => {
+        group.classes.forEach(cls => {
+          const classMatches = kw && cls.name.includes(kw);
+          const members = cls.members.filter(name => !kw || classMatches || name.includes(kw));
+          if (members.length === 0) return;
+
+          const btns = members.map(name => {
+            const mId = `${cls.id}_${name}`;
+            const assignedTeam = appState.fixedDispatch[mId];
+            const isCurrentTeam = assignedTeam === activeFixedTeamTab;
+            const isOtherTeam = assignedTeam && assignedTeam !== activeFixedTeamTab;
+
+            let style = 'bg-navy-900 border-slate-700 text-slate-300 hover:border-purple-400/50';
+            if (isCurrentTeam) {
+              style = 'bg-purple-600/40 border-purple-400 text-white font-bold shadow-sm';
+            } else if (isOtherTeam) {
+              style = 'bg-slate-800/80 border-slate-600 text-slate-400';
+            }
+
+            return `
+              <button onclick="toggleFixedMember('${mId}')" class="btn-tactile px-2.5 py-2 rounded-xl border text-xs flex items-center justify-between gap-1 ${style}">
+                <span>${name}</span>
+                ${isCurrentTeam ? '<span class="text-purple-200">✔</span>' : ''}
+                ${isOtherTeam ? `<span class="text-[10px] px-1 rounded bg-slate-700 text-slate-300">${assignedTeam}</span>` : ''}
+              </button>
+            `;
+          }).join('');
+
+          html += `
+            <div class="bg-navy-950/80 border border-slate-800 rounded-xl p-2.5 space-y-2">
+              <div class="text-xs font-bold text-sky-300">${cls.name}</div>
+              <div class="grid grid-cols-3 sm:grid-cols-4 gap-1.5">${btns}</div>
+            </div>
+          `;
+        });
+      });
+
+      container.innerHTML = html || '<div class="text-center text-slate-400 text-sm py-6">無符合搜尋結果</div>';
+    }
+
+    function toggleFixedMember(memberId) {
+      if (appState.fixedDispatch[memberId] === activeFixedTeamTab) {
+        delete appState.fixedDispatch[memberId];
+      } else {
+        appState.fixedDispatch[memberId] = activeFixedTeamTab;
+      }
+      saveState();
+      updateFixedTeamCounts();
+      renderFixedDispatchList();
+    }
+
+    function syncCurrentDispatchToFixed() {
+      const currentRecord = appState.records[appState.currentTimeSlot];
+      const newFixed = {};
+      Object.entries(currentRecord).forEach(([mId, st]) => {
+        if (DISPATCH_TEAMS.includes(st)) {
+          newFixed[mId] = st;
+        }
+      });
+      appState.fixedDispatch = newFixed;
+      saveState();
+      updateFixedTeamCounts();
+      renderFixedDispatchList();
+      showToast(`已將【${appState.currentTimeSlot}】的 ${Object.keys(newFixed).length} 名外派人員設為固定名單`);
+    }
+
+    function applyFixedToCurrentSlot() {
+      const slot = appState.currentTimeSlot;
+      // 先清除目前時段的外派人員，再套用固定外派名單
+      Object.entries(appState.records[slot]).forEach(([mId, st]) => {
+        if (DISPATCH_TEAMS.includes(st)) {
+          delete appState.records[slot][mId];
+        }
+      });
+      Object.entries(appState.fixedDispatch).forEach(([mId, team]) => {
+        appState.records[slot][mId] = team;
+      });
+      saveState();
+      renderAll();
+      showToast(`已將固定外派名單套用至【${slot}】`);
+    }
+
+    // =========================================================================
+    // 11. 自訂公差項目管理
+    // =========================================================================
+    function openCustomDutyModal() {
+      renderDutyModalTags();
+      const modal = document.getElementById('customDutyModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCustomDutyModal(event) {
+      if (event && event.target !== event.currentTarget) return;
+      const modal = document.getElementById('customDutyModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      renderAll();
+    }
+
+    function renderDutyModalTags() {
+      document.getElementById('builtinDutyTags').innerHTML = BUILTIN_DUTIES.map(d =>
+        `<span class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs">${d}</span>`
+      ).join('');
+
+      const customContainer = document.getElementById('customDutyTags');
+      if (appState.customDuties.length === 0) {
+        customContainer.innerHTML = `<span class="text-xs text-slate-500">尚未新增任何自訂公差</span>`;
+      } else {
+        customContainer.innerHTML = appState.customDuties.map(d => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/70 border border-amber-500/40 text-amber-200 text-xs font-bold">
+            ${d}
+            <button onclick="removeCustomDutyItem('${d}')" class="text-rose-400 hover:text-rose-300 font-black ml-1">✕</button>
+          </span>
+        `).join('');
+      }
+    }
+
+    function addCustomDutyItem() {
+      const input = document.getElementById('newCustomDutyInput');
+      const val = input.value.trim();
+      if (!val) return;
+      const allForbidden = ['實到', ...DISPATCH_TEAMS, ...BUILTIN_DUTIES, ...LEAVE_TYPES, ...appState.customDuties];
+      if (allForbidden.includes(val)) {
+        showToast('此項目名稱已存在！', 'error');
+        return;
+      }
+      appState.customDuties.push(val);
+      input.value = '';
+      saveState();
+      renderDutyModalTags();
+      showToast(`已新增自訂公差：「${val}」`);
+    }
+
+    function removeCustomDutyItem(dutyName) {
+      appState.customDuties = appState.customDuties.filter(d => d !== dutyName);
+      // 將所有時段中該狀態的人員自動轉為「實到」
+      TIME_SLOTS.forEach(slot => {
+        Object.entries(appState.records[slot]).forEach(([mId, st]) => {
+          if (st === dutyName) {
+            delete appState.records[slot][mId];
+          }
+        });
+      });
+      if (activeBrushStatus === dutyName) activeBrushStatus = null;
+      saveState();
+      renderDutyModalTags();
+      showToast(`已刪除「${dutyName}」，相關人員已自動轉為實到`);
+    }
+
+    // =========================================================================
+    // 12. 智慧文字檔與 LINE 接龍解析引擎
+    // =========================================================================
+    function handleTxtUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        document.getElementById('rawTextInput').value = e.target.result;
+        showToast(`已載入檔案：${file.name}`);
+      };
+      reader.readAsText(file, 'UTF-8');
+      event.target.value = ''; // 允許重複上傳同檔名
+    }
+
+    function clearTextInput() {
+      document.getElementById('rawTextInput').value = '';
+      document.getElementById('parseFeedbackBox').classList.add('hidden');
+    }
+
+    // 建構動態關鍵字字典（長詞優先，含自訂公差）
+    function buildActiveKeywordDict() {
+      const customList = appState.customDuties.flatMap(d => [
+        { pattern: `${d}公差`, status: d },
+        { pattern: d, status: d }
+      ]);
+      const combined = [...customList, ...KEYWORD_SYNONYMS];
+      // 依照字數長度由長到短排序，避免短詞搶先匹配
+      combined.sort((a, b) => b.pattern.length - a.pattern.length);
+      return combined;
+    }
+
+    // 建構名冊姓名排序表（長名字優先，如「陳孫紹傑」優先於「陳孫」）
+    const SORTED_ROSTER_NAMES = Array.from(NAME_TO_MEMBERS.keys()).sort((a, b) => b.length - a.length);
+
+    function parseAndApplyText() {
+      const rawText = document.getElementById('rawTextInput').value;
+      if (!rawText.trim()) {
+        showToast('請先輸入或貼上差勤文字內容！', 'error');
+        return;
+      }
+
+      const keywordDict = buildActiveKeywordDict();
+      const lines = rawText.split(/\r?\n/);
+      const matchedUpdates = []; // { member, status }
+      const unmatchedCandidates = new Set();
+
+      // 常見非人名軍隊詞彙過濾表（避免誤判為未比對姓名）
+      const NOISE_WORDS = new Set([
+        '差勤統計', '全隊總人數', '實到人數', '外派人數', '公差人數', '請假人數',
+        '海軍測量', '專軍', '班級', '應到', '實到', '事故', '外派', '公差', '請假',
+        '大隊部', '大隊', '二隊', '三隊', '四隊', '五隊', '六隊', '巡水電', '籃球校隊', '校隊練習', '大美公差', '餐勤公差',
+        '人員名單', '接龍', '回報', '目前', '早上', '中午', '下午', '晚上', '晚點名'
+      ]);
+
+      lines.forEach(line => {
+        const trimmedLine = line.trim();
+        if (!trimmedLine) return;
+
+        // 1. 偵測該行是否有指定特定班級前綴（例如「116人事 黃聖雅...」），輔助處理萬一同名情況
+        let lineClassHint = null;
+        for (const g of ROSTER_GROUPS) {
+          for (const c of g.classes) {
+            if (trimmedLine.includes(c.name)) {
+              lineClassHint = c.id;
+              break;
+            }
+          }
+          if (lineClassHint) break;
+        }
+
+        // 2. 掃描該行出現的所有名冊人名及其字元位置
+        const foundNames = []; // { name, start, end }
+        const occupiedRanges = [];
+
+        const isRangeOccupied = (s, e) => occupiedRanges.some(([os, oe]) => !(e <= os || s >= oe));
+
+        for (const name of SORTED_ROSTER_NAMES) {
+          let searchIdx = 0;
+          while (true) {
+            const idx = trimmedLine.indexOf(name, searchIdx);
+            if (idx === -1) break;
+            const endIdx = idx + name.length;
+            if (!isRangeOccupied(idx, endIdx)) {
+              foundNames.push({ name, start: idx, end: endIdx });
+              occupiedRanges.push([idx, endIdx]);
+            }
+            searchIdx = idx + 1;
+          }
+        }
+        foundNames.sort((a, b) => a.start - b.start);
+
+        // 3. 掃描該行出現的所有差勤關鍵字及其字元位置
+        const foundKeywords = []; // { pattern, status, start, end }
+        const kwOccupiedRanges = [];
+        const isKwOccupied = (s, e) => kwOccupiedRanges.some(([os, oe]) => !(e <= os || s >= oe));
+
+        for (const kw of keywordDict) {
+          let searchIdx = 0;
+          while (true) {
+            const idx = trimmedLine.indexOf(kw.pattern, searchIdx);
+            if (idx === -1) break;
+            const endIdx = idx + kw.pattern.length;
+            // 確保關鍵字沒有跟已找到的人名重疊（例如人名中有「水」、「電」等字）
+            if (!isRangeOccupied(idx, endIdx) && !isKwOccupied(idx, endIdx)) {
+              foundKeywords.push({ pattern: kw.pattern, status: kw.status, start: idx, end: endIdx });
+              kwOccupiedRanges.push([idx, endIdx]);
+            }
+            searchIdx = idx + 1;
+          }
+        }
+        foundKeywords.sort((a, b) => a.start - b.start);
+
+        // 4. 將找到的人名與最靠近的差勤關鍵字進行智慧配對
+        if (foundNames.length > 0 && foundKeywords.length > 0) {
+          if (foundKeywords.length === 1) {
+            // 整行只有一個狀態關鍵字（例如：「餐勤：歐智賢、賴昱嘉、蔣豐懋」）-> 全數套用該狀態
+            const st = foundKeywords[0].status;
+            foundNames.forEach(fn => {
+              const memberObj = resolveMemberObject(fn.name, lineClassHint);
+              if (memberObj) matchedUpdates.push({ member: memberObj, status: st });
+            });
+          } else {
+            // 同行出現多個關鍵字（例如：「黃聖雅 公假、陳文正 餐勤」）-> 依字元中心距離就近配對
+            foundNames.forEach(fn => {
+              const nameCenter = (fn.start + fn.end) / 2;
+              let bestKw = foundKeywords[0];
+              let minDist = Infinity;
+
+              foundKeywords.forEach(kw => {
+                const kwCenter = (kw.start + kw.end) / 2;
+                // 習慣上中文接龍為「人名 + 狀態」（關鍵字在人名後方），給予後方關鍵字微小優先權
+                const rawDist = Math.abs(kwCenter - nameCenter);
+                const weightedDist = kw.start >= fn.end ? rawDist * 0.85 : rawDist;
+                if (weightedDist < minDist) {
+                  minDist = weightedDist;
+                  bestKw = kw;
+                }
+              });
+
+              const memberObj = resolveMemberObject(fn.name, lineClassHint);
+              if (memberObj) matchedUpdates.push({ member: memberObj, status: bestKw.status });
+            });
+          }
+        }
+
+        // 5. 偵測不在名冊內的疑似中文姓名（2~4個中文字，排除已知關鍵字、班級名、雜訊詞）
+        // 移除已匹配的人名與關鍵字後，用正則抓取剩餘純中文字詞
+        let residualText = trimmedLine;
+        foundNames.forEach(fn => { residualText = residualText.replaceAll(fn.name, ' '); });
+        foundKeywords.forEach(kw => { residualText = residualText.replaceAll(kw.pattern, ' '); });
+
+        const cjkTokens = residualText.match(/[\u4e00-\u9fa5\u3400-\u4dbf]{2,4}/g) || [];
+        cjkTokens.forEach(token => {
+          if (NOISE_WORDS.has(token)) return;
+          if (NAME_TO_MEMBERS.has(token)) return;
+          // 排除班級名稱（如 雷達、通訊、航電、氣象、人事、資管、後管、攔管、通資電）
+          if (ROSTER_GROUPS.some(g => g.groupName.includes(token) || g.classes.some(c => c.name.includes(token)))) return;
+          // 排除包含「公差」、「假」、「隊」、「人」、「班」等常見統計字尾
+          if (/(公差|假|隊|人數|應到|實到|統計|人員)$/.test(token)) return;
+          unmatchedCandidates.add(token);
+        });
+      });
+
+      // 套用更新至當前時間點
+      const slot = appState.currentTimeSlot;
+      matchedUpdates.forEach(item => {
+        setMemberStatus(item.member.id, item.status, slot);
+      });
+
+      saveState();
+      renderAll();
+
+      // 顯示解析結果回饋
+      const feedbackBox = document.getElementById('parseFeedbackBox');
+      const summaryText = document.getElementById('parseSummaryText');
+      const unmatchedBox = document.getElementById('unmatchedBox');
+      const unmatchedList = document.getElementById('unmatchedList');
+
+      feedbackBox.classList.remove('hidden');
+      summaryText.textContent = `✅ 解析完成！已成功更新【${slot}】共 ${matchedUpdates.length} 筆人員差勤狀態。`;
+
+      if (unmatchedCandidates.size > 0) {
+        unmatchedBox.classList.remove('hidden');
+        unmatchedList.innerHTML = Array.from(unmatchedCandidates).map(word =>
+          `<span class="px-2 py-0.5 rounded bg-rose-900/80 border border-rose-500/50 text-rose-100 font-bold">${word}</span>`
+        ).join('');
+      } else {
+        unmatchedBox.classList.add('hidden');
+      }
+
+      showToast(`已成功套用 ${matchedUpdates.length} 筆差勤變更`);
+    }
+
+    function resolveMemberObject(name, classHintId) {
+      const candidates = NAME_TO_MEMBERS.get(name);
+      if (!candidates || candidates.length === 0) return null;
+      if (candidates.length === 1) return candidates[0];
+      if (classHintId) {
+        const exact = candidates.find(m => m.classId === classHintId);
+        if (exact) return exact;
+      }
+      return candidates[0];
+    }
+
+    // =========================================================================
+    // 13. 一鍵複製報表 (使用 execCommand 確保 iFrame 與手機相容)
+    // =========================================================================
+    function copyReportToClipboard() {
+      const textarea = document.getElementById('reportOutput');
+      textarea.select();
+      textarea.setSelectionRange(0, 99999);
+      try {
+        const ok = document.execCommand('copy');
+        if (ok) {
+          showToast(`已複製【${appState.currentTimeSlot} 差勤統計】報表！`);
+        } else {
+          showToast('複製失敗，請手動全選複製', 'error');
+        }
+      } catch (err) {
+        showToast('複製失敗，請手動全選複製', 'error');
+      }
+      window.getSelection().removeAllRanges();
+    }
+
+    // =========================================================================
+    // 14. 通用確認框與 Toast 通知工具
+    // =========================================================================
+    function showConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.onclick = () => {
+        closeConfirmModal();
+        onConfirm();
+      };
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bg = type === 'error'
+        ? 'bg-rose-600/95 border-rose-400 text-white'
+        : 'bg-emerald-600/95 border-emerald-400 text-white';
+      el.className = `px-4 py-2.5 rounded-xl border shadow-xl text-xs sm:text-sm font-bold text-center transition-all duration-300 ${bg}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 2400);
+    }
+
+    // 啟動初始化
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
