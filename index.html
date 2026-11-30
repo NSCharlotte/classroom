@@ -168,7 +168,33 @@
     <!-- ======================================================================= -->
     <div id="panel-checkin" class="space-y-5">
 
-      <!-- 上半部：各班級人員點名卡片 -->
+      <!-- 上方：各班即時統計與現場核對報表（含到齊確認按鈕、整班不會集合按鈕與備註欄，無複製功能） -->
+      <section class="glass-card rounded-2xl p-4 space-y-4 border-emerald-500/30">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-5 rounded-full bg-emerald-400"></span>
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">
+                【<span id="checklistTimeLabel" class="text-sky-300">0740</span>】各班即時統計與現場核對表
+              </h2>
+              <p class="text-xs text-slate-400">外派不列入應到實到；可切換「整班不會集合」直接扣光實到、標記「確認到齊」與填寫臨時備註</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="verifiedProgressBadge" class="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-bold">
+              已到齊確認：0 / 17 班
+            </span>
+          </div>
+        </div>
+
+        <!-- 各班核對列表容器 -->
+        <div id="classChecklistContainer" class="space-y-4">
+          <!-- 由 JS 動態生成各班級核對列 -->
+        </div>
+      </section>
+
+      <!-- 下方：各班級人員點名卡片 -->
       <section class="glass-card rounded-2xl p-4 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-2">
@@ -201,32 +227,6 @@
         <!-- 班級群組容器 -->
         <div id="rosterContainer" class="space-y-4">
           <!-- 由 JS 動態生成 116班、117班、專軍115-1班 -->
-        </div>
-      </section>
-
-      <!-- 下半部：各班即時統計與現場核對報表（含到齊確認按鈕與備註欄，無複製功能） -->
-      <section class="glass-card rounded-2xl p-4 space-y-4 border-emerald-500/30">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-5 rounded-full bg-emerald-400"></span>
-            <div>
-              <h2 class="text-base sm:text-lg font-bold text-white">
-                【<span id="checklistTimeLabel" class="text-sky-300">0740</span>】各班即時統計與現場核對表
-              </h2>
-              <p class="text-xs text-slate-400">外派人員已自動從各班應到、實到人數中扣除；點擊右側按鈕可標記到齊並填寫臨時備註</p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <span id="verifiedProgressBadge" class="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-bold">
-              已到齊確認：0 / 17 班
-            </span>
-          </div>
-        </div>
-
-        <!-- 各班核對列表容器 -->
-        <div id="classChecklistContainer" class="space-y-4">
-          <!-- 由 JS 動態生成各班級核對列 -->
         </div>
       </section>
     </div>
@@ -590,6 +590,8 @@
       records: { '0740': {}, '1200': {}, '1330': {}, '1700': {}, '1930': {} },
       // 各時段各班級的「到齊確認」狀態：{ '0740': { '116雷達': true, ... } }
       classVerified: { '0740': {}, '1200': {}, '1330': {}, '1700': {}, '1930': {} },
+      // 各時段各班級的「整班不會集合」狀態：{ '0740': { '116雷達': true, ... } }
+      classNotAssembling: { '0740': {}, '1200': {}, '1330': {}, '1700': {}, '1930': {} },
       // 各時段各班級的「臨時差勤備註」：{ '0740': { '116雷達': '1員去醫務所', ... } }
       classRemarks: { '0740': {}, '1200': {}, '1330': {}, '1700': {}, '1930': {} }
     };
@@ -628,6 +630,7 @@
             TIME_SLOTS.forEach(slot => {
               appState.records[slot] = parsed.records[slot] || {};
               appState.classVerified[slot] = (parsed.classVerified && parsed.classVerified[slot]) || {};
+              appState.classNotAssembling[slot] = (parsed.classNotAssembling && parsed.classNotAssembling[slot]) || {};
               appState.classRemarks[slot] = (parsed.classRemarks && parsed.classRemarks[slot]) || {};
             });
           } else {
@@ -636,6 +639,7 @@
             TIME_SLOTS.forEach(slot => {
               appState.records[slot] = { ...appState.fixedDispatch };
               appState.classVerified[slot] = {};
+              appState.classNotAssembling[slot] = {};
               appState.classRemarks[slot] = {};
             });
             showToast(`已切換至今日 (${today}) 並自動帶入固定外派名單`);
@@ -673,146 +677,7 @@
     }
 
     // =========================================================================
-    // 4. 分頁切換與樣式輔助
-    // =========================================================================
-    function switchMainTab(tabName) {
-      activeMainTab = tabName;
-      ['checkin', 'parser', 'settings'].forEach(t => {
-        const panel = document.getElementById(`panel-${t}`);
-        const btn = document.getElementById(`mainTab-${t}`);
-        if (t === tabName) {
-          panel.classList.remove('hidden');
-          btn.className = 'main-tab-btn btn-tactile py-3 px-2 sm:px-4 rounded-xl font-black text-xs sm:text-sm md:text-base flex items-center justify-center gap-1.5 bg-sky-500 text-navy-950 shadow-md shadow-sky-500/25';
-        } else {
-          panel.classList.add('hidden');
-          btn.className = 'main-tab-btn btn-tactile py-3 px-2 sm:px-4 rounded-xl font-bold text-xs sm:text-sm md:text-base flex items-center justify-center gap-1.5 text-slate-300 hover:bg-navy-800';
-        }
-      });
-
-      if (tabName === 'settings') {
-        renderSettingsTab();
-      }
-    }
-
-    function getStatusCategory(status) {
-      if (status === '實到') return 'present';
-      if (DISPATCH_TEAMS.includes(status)) return 'dispatch';
-      if (LEAVE_TYPES.includes(status)) return 'leave';
-      return 'duty';
-    }
-
-    function getStatusBadgeStyle(status) {
-      const cat = getStatusCategory(status);
-      switch (cat) {
-        case 'present':
-          return 'bg-navy-900/90 border-slate-700 text-slate-200 hover:border-emerald-400/60';
-        case 'dispatch':
-          return 'bg-indigo-950/85 border-indigo-400/70 text-indigo-200 shadow-sm shadow-indigo-500/20';
-        case 'duty':
-          return 'bg-amber-950/85 border-amber-400/70 text-amber-200 shadow-sm shadow-amber-500/20';
-        case 'leave':
-          return 'bg-rose-950/85 border-rose-400/70 text-rose-200 shadow-sm shadow-rose-500/20';
-      }
-    }
-
-    function getStatusTagColor(status) {
-      const cat = getStatusCategory(status);
-      switch (cat) {
-        case 'present': return 'bg-emerald-500/20 text-emerald-300';
-        case 'dispatch': return 'bg-indigo-500/35 text-indigo-200';
-        case 'duty': return 'bg-amber-500/30 text-amber-200';
-        case 'leave': return 'bg-rose-500/30 text-rose-200';
-      }
-    }
-
-    // =========================================================================
-    // 5. 全局渲染入口
-    // =========================================================================
-    function renderAll() {
-      const slot = appState.currentTimeSlot;
-      document.getElementById('todayBadge').textContent = appState.dateStr;
-      document.getElementById('parseBtnTime').textContent = slot;
-      document.getElementById('checklistTimeLabel').textContent = slot;
-      document.getElementById('headerFixedCount').textContent = Object.keys(appState.fixedDispatch).length;
-      document.getElementById('headerTotalRoster').textContent = ALL_MEMBERS.length;
-
-      const syncLabel = document.getElementById('syncSlotLabel');
-      const applyLabel = document.getElementById('applySlotLabel');
-      if (syncLabel) syncLabel.textContent = slot;
-      if (applyLabel) applyLabel.textContent = slot;
-
-      renderTimeTabs();
-      renderGlobalSummaryAndChecklist();
-      renderBrushToolbar();
-      renderRoster();
-      if (activeMainTab === 'settings') {
-        renderSettingsTab();
-      }
-    }
-
-    function renderTimeTabs() {
-      const idx = TIME_SLOTS.indexOf(appState.currentTimeSlot);
-      const copyPrevBtn = document.getElementById('copyPrevBtn');
-      if (idx <= 0) {
-        copyPrevBtn.disabled = true;
-        copyPrevBtn.classList.add('opacity-40', 'cursor-not-allowed');
-        copyPrevBtn.innerHTML = '<span>📋 無前一時段</span>';
-      } else {
-        copyPrevBtn.disabled = false;
-        copyPrevBtn.classList.remove('opacity-40', 'cursor-not-allowed');
-        copyPrevBtn.innerHTML = `<span>📋 複製 ${TIME_SLOTS[idx - 1]} 狀態</span>`;
-      }
-
-      document.querySelectorAll('.time-tab').forEach(btn => {
-        const t = btn.getAttribute('data-time');
-        if (t === appState.currentTimeSlot) {
-          btn.className = 'time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-black text-sm sm:text-base text-center bg-sky-500 text-navy-950 shadow-md shadow-sky-500/30';
-        } else {
-          btn.className = 'time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center text-slate-300 hover:bg-navy-800';
-        }
-      });
-    }
-
-    function renderBrushToolbar() {
-      const container = document.getElementById('brushToolbar');
-      const allOptions = [
-        { label: '彈窗選擇', val: null },
-        { label: '實到', val: '實到' },
-        ...DISPATCH_TEAMS.map(t => ({ label: t, val: t })),
-        ...getAllDuties().map(d => ({ label: d, val: d })),
-        ...LEAVE_TYPES.map(l => ({ label: l, val: l }))
-      ];
-
-      container.innerHTML = allOptions.map(opt => {
-        const isActive = activeBrushStatus === opt.val;
-        let baseClass = 'btn-tactile shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold border ';
-        if (isActive) {
-          baseClass += 'bg-sky-400 text-navy-950 border-sky-300 shadow-sm';
-        } else if (opt.val === null) {
-          baseClass += 'bg-slate-800 text-slate-200 border-slate-600 hover:bg-slate-700';
-        } else {
-          baseClass += getStatusBadgeStyle(opt.val);
-        }
-        return `<button onclick="setBrushMode(${opt.val === null ? 'null' : `'${opt.val}'`})" class="${baseClass}">${opt.label}</button>`;
-      }).join('');
-
-      const labelEl = document.getElementById('brushActiveLabel');
-      if (activeBrushStatus === null) {
-        labelEl.textContent = '目前：點擊人名開選單';
-        labelEl.className = 'text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300';
-      } else {
-        labelEl.textContent = `筆刷啟用中：【${activeBrushStatus}】`;
-        labelEl.className = 'text-xs px-2 py-0.5 rounded bg-sky-500/30 text-sky-200 font-bold border border-sky-400/40';
-      }
-    }
-
-    function setBrushMode(statusVal) {
-      activeBrushStatus = statusVal;
-      renderBrushToolbar();
-    }
-
-    // =========================================================================
-    // 6. 核心統計計算（外派不計入各班應到與實到）＋ 現場核對表渲染
+    // 6. 核心統計計算（外派不計入各班應到與實到；整班不會集合直接扣光實到）＋ 現場核對表渲染
     // =========================================================================
     function renderGlobalSummaryAndChecklist() {
       const slot = appState.currentTimeSlot;
@@ -838,7 +703,7 @@
           totalClassesCount++;
           const rawTotal = cls.members.length;
           let cDispatch = 0;
-          let cPresent = 0;
+          let rawPresent = 0;
           const cStatusMap = {};
 
           cls.members.forEach(name => {
@@ -850,8 +715,7 @@
               totalDispatch++;
               dispatchCounts[st] = (dispatchCounts[st] || 0) + 1;
             } else if (st === '實到') {
-              cPresent++;
-              totalPresent++;
+              rawPresent++;
             } else {
               cStatusMap[st] = (cStatusMap[st] || 0) + 1;
               if (LEAVE_TYPES.includes(st)) {
@@ -864,6 +728,10 @@
 
           // 該班應到人數 = 班級編制 - 外派人數
           const cShouldArrive = rawTotal - cDispatch;
+          const isNotAssembling = Boolean(appState.classNotAssembling[slot][cls.id]);
+          // 若啟用「整班不會集合」，該班實到直接扣除為 0
+          const cPresent = isNotAssembling ? 0 : rawPresent;
+          totalPresent += cPresent;
 
           // 組合該班公差與請假細項標籤（隱藏 0 人項目）
           const nonDispatchStatuses = [...allDuties, ...LEAVE_TYPES];
@@ -883,6 +751,10 @@
           if (isVerified) verifiedClassesCount++;
           const remarkVal = appState.classRemarks[slot][cls.id] || '';
 
+          const noAssembleBtnClass = isNotAssembling
+            ? 'bg-amber-600 hover:bg-amber-500 border-amber-300 text-navy-950 font-black shadow-md shadow-amber-500/25'
+            : 'bg-navy-800 hover:bg-navy-700 border-slate-600 text-amber-200 font-bold';
+
           const verifyBtnClass = isVerified
             ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow-md shadow-emerald-600/25'
             : 'bg-navy-800 hover:bg-navy-700 border-slate-600 text-slate-300';
@@ -890,7 +762,11 @@
           const verifyBtnText = isVerified ? '✓ 人員到齊' : '⭕ 確認到齊';
 
           groupRowsHtml += `
-            <div class="rounded-xl p-3 border transition-colors ${isVerified ? 'bg-emerald-950/25 border-emerald-500/40' : 'bg-navy-950/80 border-slate-700/70'} flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div class="rounded-xl p-3 border transition-colors ${
+              isNotAssembling
+                ? 'bg-amber-950/25 border-amber-500/50'
+                : (isVerified ? 'bg-emerald-950/25 border-emerald-500/40' : 'bg-navy-950/80 border-slate-700/70')
+            } flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
               <!-- 左側：班級名稱、應到/實到人數、差勤細項 -->
               <div class="flex flex-wrap items-center gap-2 sm:gap-3">
                 <span class="font-black text-white text-sm sm:text-base min-w-[5.2rem]">${cls.name}</span>
@@ -898,8 +774,8 @@
                   <span class="px-2.5 py-1 rounded-lg bg-sky-950/90 border border-sky-500/40 text-sky-200">
                     應到 <strong class="text-white text-sm sm:text-base">${cShouldArrive}</strong>
                   </span>
-                  <span class="px-2.5 py-1 rounded-lg bg-emerald-950/90 border border-emerald-500/40 text-emerald-200">
-                    實到 <strong class="text-emerald-300 text-sm sm:text-base">${cPresent}</strong>
+                  <span class="px-2.5 py-1 rounded-lg ${isNotAssembling ? 'bg-amber-950/90 border-amber-400/60 text-amber-200' : 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'}">
+                    實到 <strong class="${isNotAssembling ? 'text-amber-300' : 'text-emerald-300'} text-sm sm:text-base">${cPresent}</strong>${isNotAssembling && rawPresent > 0 ? `<span class="text-[11px] text-amber-300/90 ml-1">(扣${rawPresent})</span>` : ''}
                   </span>
                   ${cDispatch > 0 ? `<span class="px-2 py-1 rounded-lg bg-indigo-950/70 border border-indigo-500/30 text-indigo-300 text-[11px]" title="已從應到扣除">外派${cDispatch}</span>` : ''}
                 </div>
@@ -908,9 +784,12 @@
                 </div>
               </div>
 
-              <!-- 右側：人員到齊確認按鈕 ＋ 臨時差勤備註輸入框 -->
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:w-[24rem] shrink-0">
-                <button onclick="toggleClassVerified('${cls.id}')" class="btn-tactile px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold shrink-0 flex items-center justify-center gap-1 ${verifyBtnClass}">
+              <!-- 右側：整班不會集合按鈕 ＋ 人員到齊確認按鈕 ＋ 臨時差勤備註輸入框 -->
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 xl:w-[34rem] shrink-0">
+                <button onclick="toggleClassNotAssembling('${cls.id}')" class="btn-tactile px-3 py-2 rounded-xl border text-xs sm:text-sm shrink-0 flex items-center justify-center gap-1 ${noAssembleBtnClass}">
+                  <span>${isNotAssembling ? '🚫 整班不會集合' : '🚫 整班不會集合'}</span>
+                </button>
+                <button onclick="toggleClassVerified('${cls.id}')" class="btn-tactile px-3 py-2 rounded-xl border text-xs sm:text-sm font-bold shrink-0 flex items-center justify-center gap-1 ${verifyBtnClass}">
                   <span>${verifyBtnText}</span>
                 </button>
                 <input
@@ -956,6 +835,19 @@
       // 更新現場核對表與到齊進度
       document.getElementById('verifiedProgressBadge').textContent = `已到齊確認：${verifiedClassesCount} / ${totalClassesCount} 班`;
       document.getElementById('classChecklistContainer').innerHTML = checklistHtml;
+    }
+
+    function toggleClassNotAssembling(classId) {
+      const slot = appState.currentTimeSlot;
+      const cur = Boolean(appState.classNotAssembling[slot][classId]);
+      if (cur) {
+        delete appState.classNotAssembling[slot][classId];
+      } else {
+        appState.classNotAssembling[slot][classId] = true;
+      }
+      saveState();
+      renderGlobalSummaryAndChecklist();
+      renderRoster();
     }
 
     function toggleClassVerified(classId) {
@@ -1011,18 +903,18 @@
           const filteredMembers = cls.members.filter(name => {
             if (!keyword || classMatches) return true;
             return name.includes(keyword);
-          });
-
-          // 計算該班級人數（外派不列入應到與實到）
+          // 計算該班級人數（外派不列入應到與實到；整班不會集合扣光實到）
           let cDispatch = 0;
-          let cPresent = 0;
+          let rawPresent = 0;
           let cOtherAbsent = 0;
           cls.members.forEach(name => {
             const st = getMemberStatus(`${cls.id}_${name}`, slot);
             if (DISPATCH_TEAMS.includes(st)) cDispatch++;
-            else if (st === '實到') cPresent++;
+            else if (st === '實到') rawPresent++;
             else cOtherAbsent++;
           });
+          const isNotAssembling = Boolean(appState.classNotAssembling[slot][cls.id]);
+          const cPresent = isNotAssembling ? 0 : rawPresent;
           const cShouldArrive = cls.members.length - cDispatch;
           groupShouldArrive += cShouldArrive;
           groupPresent += cPresent;
