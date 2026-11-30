@@ -677,6 +677,117 @@
     }
 
     // =========================================================================
+    // 4. 分頁切換、筆刷工具列與樣式輔助函式
+    // =========================================================================
+    function switchMainTab(tabName) {
+      activeMainTab = tabName;
+      const tabs = ['checkin', 'parser', 'settings'];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`mainTab-${t}`);
+        const panel = document.getElementById(`panel-${t}`);
+        if (t === tabName) {
+          btn.className = 'main-tab-btn btn-tactile py-3 px-2 sm:px-4 rounded-xl font-black text-xs sm:text-sm md:text-base flex items-center justify-center gap-1.5 bg-sky-500 text-navy-950 shadow-lg shadow-sky-500/25';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'main-tab-btn btn-tactile py-3 px-2 sm:px-4 rounded-xl font-bold text-xs sm:text-sm md:text-base flex items-center justify-center gap-1.5 text-slate-300 hover:bg-navy-800';
+          panel.classList.add('hidden');
+        }
+      });
+
+      if (tabName === 'settings') {
+        renderSettingsTab();
+      }
+    }
+
+    function renderTimeTabsAndHeader() {
+      const slot = appState.currentTimeSlot;
+      document.getElementById('todayBadge').textContent = appState.dateStr;
+      document.getElementById('headerTotalRoster').textContent = ALL_MEMBERS.length;
+      document.getElementById('headerFixedCount').textContent = Object.keys(appState.fixedDispatch).length;
+
+      document.getElementById('checklistTimeLabel').textContent = slot;
+      document.getElementById('parseBtnTime').textContent = slot;
+      document.getElementById('syncSlotLabel').textContent = slot;
+      document.getElementById('applySlotLabel').textContent = slot;
+
+      document.querySelectorAll('.time-tab').forEach(btn => {
+        const t = btn.getAttribute('data-time');
+        if (t === slot) {
+          btn.className = 'time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-black text-sm sm:text-base text-center bg-sky-500 text-navy-950 shadow-md shadow-sky-500/30';
+        } else {
+          btn.className = 'time-tab btn-tactile py-2.5 px-3 sm:px-5 rounded-lg font-bold text-sm sm:text-base text-center text-slate-300 hover:bg-navy-800';
+        }
+      });
+
+      const copyPrevBtn = document.getElementById('copyPrevBtn');
+      const idx = TIME_SLOTS.indexOf(slot);
+      if (idx <= 0) {
+        copyPrevBtn.disabled = true;
+        copyPrevBtn.classList.add('opacity-40', 'cursor-not-allowed');
+      } else {
+        copyPrevBtn.disabled = false;
+        copyPrevBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+      }
+    }
+
+    function renderBrushToolbar() {
+      const container = document.getElementById('brushToolbar');
+      const label = document.getElementById('brushActiveLabel');
+      if (!container || !label) return;
+
+      label.textContent = activeBrushStatus ? `目前筆刷：【${activeBrushStatus}】` : '目前：點擊人名開選單';
+      label.className = activeBrushStatus
+        ? 'text-xs px-2.5 py-0.5 rounded bg-sky-500 text-navy-950 font-black'
+        : 'text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300';
+
+      const allOptions = [
+        { label: '🖱️ 單人選單', val: null },
+        { label: '實到', val: '實到' },
+        ...DISPATCH_TEAMS.map(t => ({ label: t, val: t })),
+        ...getAllDuties().map(d => ({ label: d, val: d })),
+        ...LEAVE_TYPES.map(l => ({ label: l, val: l }))
+      ];
+
+      container.innerHTML = allOptions.map(opt => {
+        const isActive = activeBrushStatus === opt.val;
+        const baseCls = isActive
+          ? 'bg-sky-500 text-navy-950 border-sky-300 font-black shadow'
+          : 'bg-navy-900 hover:bg-navy-800 text-slate-300 border-slate-700 font-semibold';
+        const valArg = opt.val === null ? 'null' : `'${opt.val}'`;
+        return `<button onclick="setBrushStatus(${valArg})" class="btn-tactile shrink-0 px-2.5 py-1.5 rounded-lg border text-xs ${baseCls}">${opt.label}</button>`;
+      }).join('');
+    }
+
+    function setBrushStatus(status) {
+      activeBrushStatus = status;
+      renderBrushToolbar();
+    }
+
+    function getStatusBadgeStyle(status) {
+      if (status === '實到') return 'bg-navy-900/90 border-slate-700/80 text-slate-100 hover:border-emerald-400/50';
+      if (DISPATCH_TEAMS.includes(status)) return 'bg-indigo-950/60 border-indigo-500/50 text-indigo-100 hover:border-indigo-400';
+      if (LEAVE_TYPES.includes(status)) return 'bg-rose-950/60 border-rose-500/50 text-rose-100 hover:border-rose-400';
+      return 'bg-amber-950/60 border-amber-500/50 text-amber-100 hover:border-amber-400';
+    }
+
+    function getStatusTagColor(status) {
+      if (status === '實到') return 'bg-emerald-500/20 text-emerald-300';
+      if (DISPATCH_TEAMS.includes(status)) return 'bg-indigo-500/30 text-indigo-200';
+      if (LEAVE_TYPES.includes(status)) return 'bg-rose-500/30 text-rose-200';
+      return 'bg-amber-500/30 text-amber-200';
+    }
+
+    function renderAll() {
+      renderTimeTabsAndHeader();
+      renderGlobalSummaryAndChecklist();
+      renderBrushToolbar();
+      renderRoster();
+      if (activeMainTab === 'settings') {
+        renderSettingsTab();
+      }
+    }
+
+    // =========================================================================
     // 6. 核心統計計算（外派不計入各班應到與實到；整班不會集合直接扣光實到）＋ 現場核對表渲染
     // =========================================================================
     function renderGlobalSummaryAndChecklist() {
@@ -903,6 +1014,7 @@
           const filteredMembers = cls.members.filter(name => {
             if (!keyword || classMatches) return true;
             return name.includes(keyword);
+          });
           // 計算該班級人數（外派不列入應到與實到；整班不會集合扣光實到）
           let cDispatch = 0;
           let rawPresent = 0;
