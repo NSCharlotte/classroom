@@ -246,6 +246,8 @@
       font-weight: 700;
       font-size: 14px;
       color: var(--primary);
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
     .table-wrap {
@@ -440,11 +442,11 @@
     /* LINE Report Box */
     .line-box {
       width: 100%;
-      min-height: 220px;
+      min-height: 240px;
       font-family: inherit;
-      font-size: 13px;
-      line-height: 1.5;
-      padding: 10px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      padding: 12px;
       border: 1px solid var(--border);
       border-radius: 8px;
       background: #f8fafc;
@@ -565,7 +567,7 @@
       align-items: center;
     }
 
-    select, input[type="text"] {
+    select, input[type="text"], input[type="date"] {
       padding: 6px 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -691,11 +693,14 @@
       <div id="classCardsContainer"></div>
     </div>
 
-    <!-- LINE 回報格式輸出（含人名＋差假由人數多到少排序） -->
+    <!-- LINE 回報格式輸出（依指定格式：不分班級、含人名、差假由多到少排序） -->
     <div class="card">
       <div class="card-header">
-        <span>💬 LINE 回報格式（含人名・差假由多到少排序）</span>
-        <button class="btn-success" onclick="copyLineReport()">📋 一鍵複製 LINE 報表</button>
+        <span>💬 LINE 回報格式（不分班級・含人名・由多到少排序）</span>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input type="date" id="reportDateInput" style="padding:4px 8px; font-size:12px;" onchange="renderLineReport(computeStats())" />
+          <button class="btn-success" onclick="copyLineReport()">📋 一鍵複製 LINE 報表</button>
+        </div>
       </div>
       <textarea id="lineReportOutput" class="line-box" readonly></textarea>
     </div>
@@ -765,8 +770,8 @@
     <!-- 人員名冊異動管理 -->
     <div class="card">
       <div class="card-header">
-        <span>👥 人員名冊異動管理（目前總計：<span id="totalRosterCount">187</span> 人）</span>
-        <button class="btn-outline" style="color:#dc2626; border-color:#fca5a5; font-size:11.5px; padding:4px 8px;" onclick="restoreDefaultRoster()">⚠️ 還原預設 187 人</button>
+        <span>👥 人員名冊異動管理（目前總計：<span id="totalRosterCount">186</span> 人）</span>
+        <button class="btn-outline" style="color:#dc2626; border-color:#fca5a5; font-size:11.5px; padding:4px 8px;" onclick="restoreDefaultRoster()">⚠️ 還原預設 186 人</button>
       </div>
 
       <!-- 新增人員 -->
@@ -802,7 +807,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-  // ==================== 1. 基礎常數與預設名冊 ====================
+  // ==================== 1. 基礎常數與預設名冊（已移除朱靜茹，共 186 人） ====================
   const TIME_SLOTS = ['0740', '1200', '1330', '1700', '1930'];
   const DISPATCH_TEAMS = ['大隊部', '二隊', '三隊', '四隊', '五隊', '六隊'];
   const DEFAULT_DUTIES = ['班消', '餐勤', '收尾', '燒委', '校隊', '大美', '響委', '水電', '正課', '研習假'];
@@ -837,7 +842,7 @@
       group: '專軍115-1 班',
       classes: [
         { id: '海軍測量', name: '海軍測量', members: ['蘇沛蓁','李璇','鄭宇任','陳冠彰','陳以禎','林柔君','黃詩芸'] },
-        { id: '攔管', name: '攔管', members: ['楊竣淞','賴智巧','孟繁宇','溫珮汝','朱靜茹','施嘉峻','邱鈺茹','張哲誌','謝丞恩','張紹芃'] },
+        { id: '攔管', name: '攔管', members: ['楊竣淞','賴智巧','孟繁宇','溫珮汝','施嘉峻','邱鈺茹','張哲誌','謝丞恩','張紹芃'] },
         { id: '通資電', name: '通資電', members: ['許雅鈴','黃佳勻','郭峻廷','蔡言濬','劉佳瑩','許瑜珊','潘姿怡','曾紫楹','簡雅偵','楊羚莉','賴建宏','洪唸芩'] }
       ]
     }
@@ -871,12 +876,12 @@
 
   let state = {
     currentTime: '0740',
-    activeBrush: null, // null 代表點擊開啟選單
+    activeBrush: null,
     roster: JSON.parse(JSON.stringify(DEFAULT_ROSTER)),
-    customDuties: [], // 額外新增的公差
+    customDuties: [],
     fixedDispatch: { '大隊部': [], '二隊': [], '三隊': [], '四隊': [], '五隊': [], '六隊': [] },
-    records: {}, // { '0740': { statuses: { name: status }, noGather: { classId: bool }, checked: { classId: bool }, notes: { classId: str } } }
-    openClasses: {}, // 預設收合
+    records: {},
+    openClasses: {},
     selectedFixedTeam: '大隊部'
   };
 
@@ -890,6 +895,19 @@
     } catch (e) {
       console.error('讀取儲存資料失敗', e);
     }
+
+    // 同步清理已移除人員（朱靜茹）
+    state.roster.forEach(g => {
+      g.classes.forEach(c => {
+        c.members = c.members.filter(m => m !== '朱靜茹');
+      });
+    });
+    DISPATCH_TEAMS.forEach(team => {
+      if (state.fixedDispatch[team]) {
+        state.fixedDispatch[team] = state.fixedDispatch[team].filter(m => m !== '朱靜茹');
+      }
+    });
+
     // 確保每個時段皆有初始化結構
     TIME_SLOTS.forEach(t => {
       if (!state.records[t]) {
@@ -897,11 +915,22 @@
         applyFixedDispatchToSlot(t);
       } else {
         state.records[t].statuses = state.records[t].statuses || {};
+        delete state.records[t].statuses['朱靜茹'];
         state.records[t].noGather = state.records[t].noGather || {};
         state.records[t].checked = state.records[t].checked || {};
         state.records[t].notes = state.records[t].notes || {};
       }
     });
+
+    // 預設今日日期
+    const dateInput = document.getElementById('reportDateInput');
+    if (dateInput && !dateInput.value) {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      dateInput.value = `${yyyy}-${mm}-${dd}`;
+    }
   }
 
   function saveState() {
@@ -925,7 +954,7 @@
   }
 
   function getAllRosterMap() {
-    const map = new Map(); // normalizedName -> { name, classId, group }
+    const map = new Map();
     state.roster.forEach(g => {
       g.classes.forEach(c => {
         c.members.forEach(m => {
@@ -1038,7 +1067,6 @@
           }
 
           if (isExcludedDispatch(st, t)) {
-            // 外派不計入該班應到與實到
             return;
           }
 
@@ -1108,7 +1136,7 @@
         <div class="stat-val">${stats.totalPresent}</div>
       </div>
       <div class="stat-box absent">
-        <div class="stat-label">差假/未集合</div>
+        <div class="stat-label">差勤合計</div>
         <div class="stat-val">${stats.totalAbsentOrDuty}</div>
       </div>
       <div class="stat-box dispatch">
@@ -1214,7 +1242,7 @@
     }).join('');
     document.getElementById('classCardsContainer').innerHTML = cardsHtml;
 
-    // 6. LINE 回報格式輸出（含人名＋差假由人數多到少排序）
+    // 6. LINE 回報格式輸出
     renderLineReport(stats);
   }
 
@@ -1307,64 +1335,59 @@
     modalTargetPerson = null;
   }
 
-  // ==================== 5. LINE 回報格式（含人名＋差假由人數多到少排序） ====================
+  // ==================== 5. LINE 回報格式（依指定範例：不分班級・含人名・由人數多到少排序） ====================
+  function formatDateWithWeekday(dateStr) {
+    const weekChars = ['日', '一', '二', '三', '四', '五', '六'];
+    let d = new Date();
+    if (dateStr) {
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      }
+    }
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const w = weekChars[d.getDay()];
+    return `${mm}/${dd}（${w}）`;
+  }
+
   function renderLineReport(stats) {
     const t = state.currentTime;
+    const dateVal = document.getElementById('reportDateInput')?.value || '';
+    const dateLabel = formatDateWithWeekday(dateVal);
+
     const lines = [];
-    lines.push(`【${t} 差勤統計回報】`);
-    lines.push(`應到：${stats.totalExpected} 人`);
-    lines.push(`實到：${stats.totalPresent} 人`);
-    lines.push(`差假/未集合：${stats.totalAbsentOrDuty} 人`);
+    lines.push(`報告區隊長，以下為 ${dateLabel} ${t} 差勤人數統計：`);
+    lines.push('');
+    lines.push(`應到 ${stats.totalExpected} 員`);
 
-    // 外派摘要
-    const activeDispatches = DISPATCH_TEAMS
-      .filter(team => !(team === '大隊部' && t === '1700')) // 1700的大隊部已併入下方差假排序
-      .map(team => ({ team, cnt: stats.dispatchCounts[team] || 0 }))
-      .filter(x => x.cnt > 0);
-
-    if (activeDispatches.length > 0) {
-      const dispSum = activeDispatches.reduce((s, x) => s + x.cnt, 0);
-      lines.push(`外派（未計入應到）：${dispSum} 人（${activeDispatches.map(x => `${x.team}${x.cnt}`).join('、')}）`);
-    }
-
-    // 差假明細：依人數由多到少排序，並列出人名
+    // 整理所有差假項目（依人數由多到少排序，不按班級分）
     const sortedStatuses = Object.entries(stats.statusGroups)
       .sort((a, b) => b[1].length - a[1].length);
 
     const noGatherClasses = stats.classRows.filter(r => r.isNoGather);
 
     if (sortedStatuses.length > 0 || noGatherClasses.length > 0) {
-      lines.push('');
-      lines.push('【差假明細（人數由多到少）】');
+      lines.push('除');
+      const dutyBlocks = [];
+
       sortedStatuses.forEach(([st, list]) => {
         const namesStr = list.map(item => item.name).join('、');
-        lines.push(`• ${st}（${list.length}人）：${namesStr}`);
+        dutyBlocks.push(`${list.length} 員${st}（${namesStr}）`);
       });
+
       noGatherClasses.forEach(r => {
-        lines.push(`• 整班不集合（${r.expected}人）：${r.className}`);
+        dutyBlocks.push(`${r.expected} 員整班不集合（${r.className}）`);
       });
+
+      lines.push(dutyBlocks.join('\n\n'));
+      lines.push('');
     }
 
-    // 各班明細（含人名與備註）
+    lines.push(`差勤合計 ${stats.totalAbsentOrDuty} 員`);
+    lines.push(`實到 ${stats.totalPresent} 員`);
     lines.push('');
-    lines.push('【各班差勤狀況】');
-    let lastGroup = '';
-    stats.classRows.forEach(r => {
-      if (r.group !== lastGroup) {
-        lastGroup = r.group;
-        lines.push(`▸ ${r.group}`);
-      }
-      const diffParts = Object.entries(r.diffMap)
-        .sort((a, b) => b[1].length - a[1].length)
-        .map(([st, names]) => `${st}${names.length}(${names.join('、')})`);
-
-      if (r.isNoGather) {
-        diffParts.unshift('整班不集合');
-      }
-      const notePart = r.note.trim() ? `［備註：${r.note.trim()}］` : '';
-      const detailStr = diffParts.length > 0 ? `｜${diffParts.join('、')}` : '';
-      lines.push(`${r.className}：應${r.expected} 實${r.present}${detailStr}${notePart}`);
-    });
+    lines.push('請區隊長核示，謝謝區隊長。');
 
     document.getElementById('lineReportOutput').value = lines.join('\n');
   }
@@ -1401,9 +1424,7 @@
       ...getAllDuties(),
       ...LEAVE_TYPES
     ];
-    // 長詞優先匹配
-    const uniqueSorted = [...new Set(allKnown)].sort((a, b) => b.length - a.length);
-    return uniqueSorted;
+    return [...new Set(allKnown)].sort((a, b) => b.length - a.length);
   }
 
   function resolveCanonicalStatus(rawWord) {
@@ -1420,19 +1441,18 @@
       return;
     }
 
-    const rosterMap = getAllRosterMap(); // normalizedName -> { name, classId }
+    const rosterMap = getAllRosterMap();
     const allNamesNorm = [...rosterMap.keys()].sort((a, b) => b.length - a.length);
     const lines = rawText.split(/\r?\n/);
 
     let matchedCount = 0;
     const autoCreatedDuties = new Set();
-    const alerts = []; // { lineIndex, lineNum, text, reason }
+    const alerts = [];
 
     lines.forEach((line, idx) => {
       const trimmed = line.trim();
       if (!trimmed) return;
 
-      // 正規化異體字 㝝 -> 冧
       const normLine = normalizeName(trimmed);
 
       // 找出此行所有出現的名冊人名及其位置
@@ -1447,7 +1467,6 @@
             pos,
             end: pos + normName.length
           });
-          // 用星號遮罩已抓到的位置避免重複子字串干擾
           scanStr = scanStr.slice(0, pos) + '＊'.repeat(normName.length) + scanStr.slice(pos + normName.length);
           pos = scanStr.indexOf(normName);
         }
@@ -1474,11 +1493,10 @@
       });
       foundKeywords.sort((a, b) => a.pos - b.pos);
 
-      // 檢查是否有「不在名冊內」的疑似 2~4 字中文人名
-      const leftoverChunks = kwScanStr.match(/[\u4e00-\u9fa5]{2,4}/g) || [];
+      // 檢查是否有「不在名冊內」的疑似中文人名或新公差名稱
+      const leftoverChunks = kwScanStr.match(/[\u4e00-\u9fa5]{2,6}/g) || [];
       leftoverChunks.forEach(chunk => {
         if (NOISE_WORDS.has(chunk)) return;
-        // 如果這行已經有人名，且剩餘詞是緊跟在人名旁邊的未知差勤名稱，則視為「自動新增公差」而非未知人名
         if (foundPeople.length > 0 && foundKeywords.length === 0) {
           const cleanDutyName = chunk.replace(/公差$/, '') || chunk;
           if (!getAllDuties().includes(cleanDutyName) && !LEAVE_TYPES.includes(cleanDutyName) && !DISPATCH_TEAMS.includes(cleanDutyName)) {
@@ -1510,7 +1528,6 @@
           });
         } else {
           foundPeople.forEach(person => {
-            // 找距離最近、或同區段前方的關鍵字
             let bestKw = foundKeywords[0];
             let bestDist = Infinity;
             foundKeywords.forEach(kw => {
@@ -1571,7 +1588,6 @@
     textarea.focus();
     textarea.setSelectionRange(startPos, endPos);
 
-    // 計算大約捲動高度
     const lineHeight = 20;
     textarea.scrollTop = Math.max(0, (lineIndex - 2) * lineHeight);
     textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1579,7 +1595,6 @@
 
   // ==================== 7. 分頁三：名冊異動、自訂公差與固定外派設定 ====================
   function renderSettingsTab() {
-    // 1. 固定外派頁籤
     document.getElementById('fixedDispatchTabs').innerHTML = DISPATCH_TEAMS.map(team => {
       const cnt = (state.fixedDispatch[team] || []).length;
       return `
@@ -1590,7 +1605,6 @@
       `;
     }).join('');
 
-    // 2. 填滿所有班級下拉選單
     const classOptionsHtml = state.roster.map(g =>
       `<optgroup label="${g.group}">` +
       g.classes.map(c => `<option value="${c.id}">${c.name}</option>`).join('') +
@@ -1610,7 +1624,6 @@
     renderCustomDutyList();
     renderManageRosterList();
 
-    // 計算總人數
     let total = 0;
     state.roster.forEach(g => g.classes.forEach(c => total += c.members.length));
     document.getElementById('totalRosterCount').textContent = total;
@@ -1645,11 +1658,9 @@
 
   function toggleFixedDispatchMember(name) {
     const team = state.selectedFixedTeam;
-    // 先從其他外派隊伍移除同一人（避免重複）
     DISPATCH_TEAMS.forEach(t => {
       state.fixedDispatch[t] = (state.fixedDispatch[t] || []).filter(n => n !== name);
     });
-    // 若原本不在目前隊伍則加入，同時立即套用到所有時段
     const wasInCurrent = state.records[state.currentTime].statuses[name] === team;
     if (!wasInCurrent) {
       state.fixedDispatch[team].push(name);
@@ -1832,12 +1843,12 @@
   }
 
   function restoreDefaultRoster() {
-    if (!confirm('確定要還原為系統預設 187 人名冊嗎？')) return;
+    if (!confirm('確定要還原為系統預設 186 人名冊嗎？')) return;
     state.roster = JSON.parse(JSON.stringify(DEFAULT_ROSTER));
     saveState();
     renderAll();
     renderSettingsTab();
-    showToast('已還原預設 187 人名冊');
+    showToast('已還原預設 186 人名冊');
   }
 
   // ==================== 8. 工具函式與啟動 ====================
