@@ -65,6 +65,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      flex-wrap: wrap;
     }
 
     .badge-mode {
@@ -634,8 +635,8 @@
   <div class="header-top">
     <div class="app-title">
       📋 班級差勤統計系統
-      <span id="badge1700" class="badge-mode">1700含大隊部</span>
-      <span id="badgeStudy" class="badge-mode" style="background:#38bdf8;">研習假全隊應到</span>
+      <span id="badge1700" class="badge-mode">1700含大隊部・扣研習假資格</span>
+      <span id="badgeStudy" class="badge-mode" style="background:#38bdf8;">研習假全隊應到・僅有意願實到</span>
     </div>
     <div class="header-actions">
       <button class="btn-sm btn-glass" onclick="copyPrevTimeSlot()">📥 複製前一時段</button>
@@ -747,7 +748,7 @@
         <button class="btn-outline" style="font-size:11.5px; padding:4px 8px;" onclick="syncCurrentDispatchToFixed()">📥 從目前時段帶入外派</button>
       </div>
       <p style="font-size:12px; color:#64748b; margin:0 0 8px 0;">
-        提示：<strong>1700</strong> 時段「大隊部」計入各班與全隊應到人數（不計入差勤）；<strong>研習假</strong>時段應到為全隊總人數（含大隊部與外派）。
+        提示：<strong>1700</strong> 時段「大隊部」計入各班與全隊應到（不計入差勤），且應到人員中只要在「研習假」具有資格（含符合資格、有意願、無意願、升降旗）皆從實到扣除並計入研習假差勤；<strong>研習假</strong>時段應到為全隊總人數（含大隊部與外派，外派不算差勤，僅「有意願」算實到）。
       </p>
       <div class="dispatch-tabs" id="fixedDispatchTabs"></div>
       <div class="form-row">
@@ -815,6 +816,8 @@
   const DEFAULT_DUTIES = ['班消', '餐勤', '收尾', '燒委', '校隊', '大美', '響委', '水電', '正課', '研習假'];
   const LEAVE_TYPES = ['公假', '休假', '事假', '病假'];
   const STUDY_CATEGORIES = ['有意願', '無意願', '升降旗', '不符合資格', '符合資格'];
+  // 視為「有資格研習假（不論有無意願）」的狀態集合
+  const STUDY_ELIGIBLE_STATUSES = new Set(['符合資格', '有意願', '無意願', '升降旗']);
 
   const DEFAULT_ROSTER = [
     {
@@ -864,16 +867,15 @@
     '響委公差': '響委', '響委': '響委',
     '正課': '正課', '研習假': '研習假', '研習': '研習假',
     '公假': '公假', '休假': '休假', '事假': '事假', '病假': '病假',
-    '有意願': '有意願', '無意願': '無意願', '升降旗': '升降旗',
+    '有意願': '有意願', '無意願': '無意願', '升降旗': '升降旗', '降旗': '升降旗',
     '不符合資格': '不符合資格', '符合資格': '符合資格',
     '實到': '實到', '到齊': '實到', '銷假': '實到'
   };
 
-  // 非人名雜訊詞彙（班級、單位、標題、數字量詞等一律不跳異常）
-  const IGNORE_NON_NAME_REGEX = /^(116|117|專軍|115-1|班|組|隊|年班|雷達|通訊|航電|氣象|人事|資管|後管|海軍測量|攔管|通資電|應到|實到|外派|公差|請假|人數|合計|總計|名單|接龍|回報|差勤|研習假|符合資格|不符合資格|有意願|無意願|升降旗|報告區隊長|以下為|請區隊長核示|謝謝區隊長|各教授班|各類總計|合計未外出|\d+員?|[一二三四五六七八九十]+員?)$/i;
+  const IGNORE_NON_NAME_REGEX = /^(116|117|專軍|115-1|班|組|隊|年班|雷達|通訊|航電|氣象|人事|資管|後管|海軍測量|攔管|通資電|應到|實到|外派|公差|請假|人數|合計|總計|名單|接龍|回報|差勤|研習假|符合資格|不符合資格|有意願|無意願|升降旗|降旗|報告區隊長|以下為|請區隊長核示|謝謝區隊長|各教授班|各類總計|合計未外出|\d+員?|[一二三四五六七八九十]+員?)$/i;
 
   // ==================== 2. 狀態儲存與初始化 ====================
-  const STORAGE_KEY = 'attendance_sys_v5_study_1700';
+  const STORAGE_KEY = 'attendance_sys_v6_study_rules';
 
   let state = {
     currentTime: '0740',
@@ -897,10 +899,7 @@
       console.error('讀取儲存資料失敗', e);
     }
 
-    // 清理已移除人員（朱靜茹）並套用指定人名校正
-    const nameFixes = {
-      '陳佳冧': '陳佳㝝'
-    };
+    const nameFixes = { '陳佳冧': '陳佳㝝' };
     state.roster.forEach(g => {
       g.classes.forEach(c => {
         c.members = c.members
@@ -948,7 +947,6 @@
     el._timer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
-  // 「冧」與「㝝」互通正規化
   function normalizeName(str) {
     return (str || '').replace(/[㝝冧]/g, '㝝').trim();
   }
@@ -969,18 +967,24 @@
     return [...DEFAULT_DUTIES, ...state.customDuties];
   }
 
-  // 判斷某個狀態在目前時段是否視為「不計入該班應到與實到」
+  // 判斷某個狀態在目前時段是否「不計入該班應到」
   function isExcludedFromClassExpected(status, timeSlot) {
     if (timeSlot === '研習假') {
-      // 研習假時段：應到人數為全隊人數（包括大隊部及外派），全員計入應到
+      // 1、研習假應到計入所有人（含外派）
       return false;
     }
     if (!DISPATCH_TEAMS.includes(status)) return false;
     if (timeSlot === '1700' && status === '大隊部') {
-      // 1700 加入大隊部進全隊應到、班級應到（不計入差勤）
+      // 3、1700 加入大隊部進全隊應到、班級應到（不計入差勤）
       return false;
     }
+    // 其餘外派（非1700的大隊部，以及各時段的二～六隊）不計入應到
     return true;
+  }
+
+  function isStudyEligibleForPerson(memberName) {
+    const studyStatuses = (state.records['研習假'] && state.records['研習假'].statuses) || {};
+    return STUDY_ELIGIBLE_STATUSES.has(studyStatuses[memberName] || '');
   }
 
   function applyFixedDispatchToSlot(timeSlot) {
@@ -1011,9 +1015,9 @@
     document.getElementById('parseBtnTime').textContent = state.currentTime;
 
     if (isStudy) {
-      document.getElementById('dispatchRuleHint').textContent = '※ 研習假時段：應到為全隊總人數（含大隊部與外派）';
+      document.getElementById('dispatchRuleHint').textContent = '※ 研習假：應到含全員(含外派，外派不算差勤)；僅「有意願」算實到，其餘計入公差';
     } else if (is1700) {
-      document.getElementById('dispatchRuleHint').textContent = '※ 1700時段：大隊部計入各班應到（不計入差勤）；二～六隊外派不計入';
+      document.getElementById('dispatchRuleHint').textContent = '※ 1700：大隊部計應到不計差勤；應到人員具研習假資格者從實到扣除並計入研習假差勤';
     } else {
       document.getElementById('dispatchRuleHint').textContent = '※ 外派(大隊部、二～六隊)不計入各班應到與實到';
     }
@@ -1084,12 +1088,56 @@
             return;
           }
 
+          // 此員計入該班與全隊應到
           clsExpected++;
 
-          // 1700 時段大隊部計入班級與全隊應到，但不計入差勤
-          const is1700HQ = (t === '1700' && st === '大隊部');
+          if (t === '研習假') {
+            // 2、研習假即時統計及核對表中：只有「有意願」算實到，其餘人員計入公差
+            if (st === '有意願') {
+              clsPresent++;
+            } else {
+              // 1、研習假外派不算差勤
+              if (DISPATCH_TEAMS.includes(st)) {
+                clsPresent++;
+              } else {
+                const dutyLabel = st === '實到' ? '公差' : st;
+                if (!clsDiffMap[dutyLabel]) clsDiffMap[dutyLabel] = [];
+                clsDiffMap[dutyLabel].push(member);
 
-          if (st === '實到' || is1700HQ) {
+                if (!statusGroups[dutyLabel]) statusGroups[dutyLabel] = [];
+                statusGroups[dutyLabel].push({ name: member, classId: c.id });
+              }
+            }
+            return;
+          }
+
+          if (t === '1700') {
+            // 3、1700 加入大隊部進應到（不計入差勤），應到人員中只要符合有資格研習假（不論有無意願）都從實到扣除並計入研習假差勤
+            const hasStudyQual = isStudyEligibleForPerson(member);
+            if (hasStudyQual) {
+              const diffLabel = '研習假';
+              if (!clsDiffMap[diffLabel]) clsDiffMap[diffLabel] = [];
+              clsDiffMap[diffLabel].push(member);
+
+              if (!statusGroups[diffLabel]) statusGroups[diffLabel] = [];
+              statusGroups[diffLabel].push({ name: member, classId: c.id });
+              return;
+            }
+
+            if (st === '實到' || st === '大隊部') {
+              clsPresent++;
+            } else {
+              if (!clsDiffMap[st]) clsDiffMap[st] = [];
+              clsDiffMap[st].push(member);
+
+              if (!statusGroups[st]) statusGroups[st] = [];
+              statusGroups[st].push({ name: member, classId: c.id });
+            }
+            return;
+          }
+
+          // 一般時段（0740、1200、1330、1930）
+          if (st === '實到') {
             clsPresent++;
           } else {
             if (!clsDiffMap[st]) clsDiffMap[st] = [];
@@ -1153,7 +1201,7 @@
         <div class="stat-val">${stats.totalPresent}</div>
       </div>
       <div class="stat-box absent">
-        <div class="stat-label">差勤合計</div>
+        <div class="stat-label">${t === '研習假' ? '公差/未到' : '差勤合計'}</div>
         <div class="stat-val">${stats.totalAbsentOrDuty}</div>
       </div>
       <div class="stat-box dispatch">
@@ -1165,7 +1213,7 @@
     const dispatchHtml = DISPATCH_TEAMS.map(team => {
       const cnt = stats.dispatchCounts[team] || 0;
       let tag = '';
-      if (t === '研習假') tag = '(已計入應到)';
+      if (t === '研習假') tag = '(計應到・不算差勤)';
       else if (team === '大隊部' && t === '1700') tag = '(計應到不計差勤)';
       return `<span><strong>${team}</strong>：${cnt}人${tag}</span>`;
     }).join(' ｜ ');
@@ -1349,7 +1397,7 @@
     modalTargetPerson = null;
   }
 
-  // ==================== 5. LINE 回報格式（一般差勤 vs 研習假專屬格式） ====================
+  // ==================== 5. LINE 回報格式（維持既有研習假與一般差勤格式） ====================
   function formatDateParts(dateStr) {
     const weekChars = ['日', '一', '二', '三', '四', '五', '六'];
     let d = new Date();
@@ -1372,9 +1420,8 @@
 
     if (t === '研習假') {
       document.getElementById('lineReportTitle').textContent = '💬 研習假 LINE 回報格式（有意願＝實到）';
-      const rec = state.records[t];
+      const rec = state.records['研習假'];
 
-      // 蒐集各研習假類別人員
       const willingList = [];
       const unwillingList = [];
       const flagList = [];
@@ -1390,7 +1437,7 @@
         else if (st === '符合資格') { eligibleList.push(m); }
       })));
 
-      const presentCount = willingList.length; // 有意願人數與實到人數相同
+      const presentCount = willingList.length;
       const expectedTotal = stats.totalExpected;
       const notOutTotal = expectedTotal - presentCount;
 
@@ -1410,7 +1457,6 @@
       lines.push(`${dp.compact}研習假 各教授班人數（實到名單）`);
       lines.push('');
 
-      // 依 116年班 / 117年班 / 專軍115-1 班 分組輸出
       state.roster.forEach(g => {
         const groupLabel = g.group.includes('116') ? '116年班' : (g.group.includes('117') ? '117年班' : g.group);
         let gExpected = 0;
@@ -1440,7 +1486,7 @@
       return;
     }
 
-    // 一般時段 LINE 回報格式（0740、1200、1330、1700、1930）
+    // 一般時段 LINE 回報格式
     document.getElementById('lineReportTitle').textContent = '💬 LINE 回報格式（不分班級・含人名・由多到少排序）';
     const lines = [];
     lines.push(`報告區隊長，以下為 ${dp.full} ${t} 差勤人數統計：`);
@@ -1489,7 +1535,7 @@
     });
   }
 
-  // ==================== 6. 文字檔批次解析（只認人名與差勤，其餘不跳異常） ====================
+  // ==================== 6. 文字檔批次解析 ====================
   function handleTxtUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
@@ -1542,7 +1588,6 @@
 
       const normLine = normalizeName(trimmed);
 
-      // 先檢查該行是否有明確狀態標籤（如「有意願：7員（...）」、「無意願：1員（...）」、「餐勤：...」）
       const knownKeywords = buildKnownStatusList();
       const foundKeywords = [];
       let scanStr = normLine;
@@ -1562,7 +1607,6 @@
       });
       foundKeywords.sort((a, b) => a.pos - b.pos);
 
-      // 找出此行所有名冊人名
       const foundPeople = [];
       allNamesNorm.forEach(normName => {
         let pos = scanStr.indexOf(normName);
@@ -1579,19 +1623,15 @@
       });
       foundPeople.sort((a, b) => a.pos - b.pos);
 
-      // 若該行有狀態關鍵字，更新本行主狀態；若該行只有人名無狀態關鍵字，沿用前一行狀態（例如跨行接龍）
       if (foundKeywords.length > 0) {
         currentLineStatus = foundKeywords[0].canonical;
       }
 
-      // 檢查剩餘中文詞彙：只抓疑似未收錄的人名（排除班級、單位、標題、數字量詞等）
       const leftoverChunks = scanStr.match(/[\u4e00-\u9fa5㝝冧]{2,4}/g) || [];
       leftoverChunks.forEach(chunk => {
         if (IGNORE_NON_NAME_REGEX.test(chunk)) return;
-        // 排除包含「班」「組」「隊」「系」「科」「股」「部」「假」「差」「哨」「旗」「資格」「意願」的詞彙
         if (/[班組隊系科股部假差哨旗]|資格|意願|實到|應到|統計|回報|核示/.test(chunk)) return;
 
-        // 如果同一行已經有人名，且剩餘短詞緊跟在人名旁且不是常見非人名，可能是新公差名稱
         if (foundPeople.length > 0 && foundKeywords.length === 0) {
           const cleanDutyName = chunk.replace(/公差$/, '') || chunk;
           if (!getAllDuties().includes(cleanDutyName) && !LEAVE_TYPES.includes(cleanDutyName) && !DISPATCH_TEAMS.includes(cleanDutyName) && !STUDY_CATEGORIES.includes(cleanDutyName)) {
@@ -1605,7 +1645,6 @@
             end: normLine.indexOf(chunk) + chunk.length
           });
         } else if (foundPeople.length === 0 && foundKeywords.length === 0) {
-          // 真正疑似「沒配對到的陌生人名」
           alerts.push({
             lineIndex: idx,
             lineNum: idx + 1,
@@ -1614,7 +1653,6 @@
         }
       });
 
-      // 套用狀態至辨識到的人名
       if (foundPeople.length > 0) {
         if (foundKeywords.length === 0 && !currentLineStatus) {
           alerts.push({
