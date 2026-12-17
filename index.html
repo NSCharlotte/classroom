@@ -635,8 +635,8 @@
   <div class="header-top">
     <div class="app-title">
       📋 班級差勤統計系統
-      <span id="badge1700" class="badge-mode">1700含大隊部・扣研習假資格</span>
-      <span id="badgeStudy" class="badge-mode" style="background:#38bdf8;">研習假全隊應到・僅有意願實到</span>
+      <span id="badge1700" class="badge-mode">1700含大隊部・有意願/無意願算研習假差勤</span>
+      <span id="badgeStudy" class="badge-mode" style="background:#38bdf8;">研習假全員應到・僅有意願實到</span>
     </div>
     <div class="header-actions">
       <button class="btn-sm btn-glass" onclick="copyPrevTimeSlot()">📥 複製前一時段</button>
@@ -748,7 +748,7 @@
         <button class="btn-outline" style="font-size:11.5px; padding:4px 8px;" onclick="syncCurrentDispatchToFixed()">📥 從目前時段帶入外派</button>
       </div>
       <p style="font-size:12px; color:#64748b; margin:0 0 8px 0;">
-        提示：<strong>1700</strong> 時段「大隊部」計入各班與全隊應到（不計入差勤），且應到人員中只要在「研習假」具有資格（含符合資格、有意願、無意願、升降旗）皆從實到扣除並計入研習假差勤；<strong>研習假</strong>時段應到為全隊總人數（含大隊部與外派，外派不算差勤，僅「有意願」算實到）。
+        說明：<strong>研習假</strong>全員（含大隊部與外派）計入應到、不算差勤，僅「有意願」算實到；<strong>1700</strong> 大隊部計入應到不算差勤，二～六隊不計入應到，且應到人員於研習假屬「有意願、無意願」者於 1700 算入研習假差勤。
       </p>
       <div class="dispatch-tabs" id="fixedDispatchTabs"></div>
       <div class="form-row">
@@ -816,8 +816,8 @@
   const DEFAULT_DUTIES = ['班消', '餐勤', '收尾', '燒委', '校隊', '大美', '響委', '水電', '正課', '研習假'];
   const LEAVE_TYPES = ['公假', '休假', '事假', '病假'];
   const STUDY_CATEGORIES = ['有意願', '無意願', '升降旗', '不符合資格', '符合資格'];
-  // 視為「有資格研習假（不論有無意願）」的狀態集合
-  const STUDY_ELIGIBLE_STATUSES = new Set(['符合資格', '有意願', '無意願', '升降旗']);
+  // 1700 時段算入研習假差勤的研習假狀態：有意願、無意願
+  const STUDY_1700_DUTY_STATUSES = new Set(['有意願', '無意願']);
 
   const DEFAULT_ROSTER = [
     {
@@ -875,7 +875,7 @@
   const IGNORE_NON_NAME_REGEX = /^(116|117|專軍|115-1|班|組|隊|年班|雷達|通訊|航電|氣象|人事|資管|後管|海軍測量|攔管|通資電|應到|實到|外派|公差|請假|人數|合計|總計|名單|接龍|回報|差勤|研習假|符合資格|不符合資格|有意願|無意願|升降旗|降旗|報告區隊長|以下為|請區隊長核示|謝謝區隊長|各教授班|各類總計|合計未外出|\d+員?|[一二三四五六七八九十]+員?)$/i;
 
   // ==================== 2. 狀態儲存與初始化 ====================
-  const STORAGE_KEY = 'attendance_sys_v6_study_rules';
+  const STORAGE_KEY = 'attendance_sys_v7_exact_rules';
 
   let state = {
     currentTime: '0740',
@@ -970,21 +970,22 @@
   // 判斷某個狀態在目前時段是否「不計入該班應到」
   function isExcludedFromClassExpected(status, timeSlot) {
     if (timeSlot === '研習假') {
-      // 1、研習假應到計入所有人（含外派）
+      // 1、研習假所有人（含外派、大隊部）都算入應到而非差勤
       return false;
     }
     if (!DISPATCH_TEAMS.includes(status)) return false;
     if (timeSlot === '1700' && status === '大隊部') {
-      // 3、1700 加入大隊部進全隊應到、班級應到（不計入差勤）
+      // 2、1700 大隊部加入應到不算入差勤
       return false;
     }
-    // 其餘外派（非1700的大隊部，以及各時段的二～六隊）不計入應到
+    // 其餘 2-6 隊外派（及非 1700 時段的外派）不計入應到
     return true;
   }
 
-  function isStudyEligibleForPerson(memberName) {
+  // 3、只要在研習假時段屬「有意願、無意願」，1700 就將此人算入研習假差勤
+  function isStudyWillingOrUnwilling(memberName) {
     const studyStatuses = (state.records['研習假'] && state.records['研習假'].statuses) || {};
-    return STUDY_ELIGIBLE_STATUSES.has(studyStatuses[memberName] || '');
+    return STUDY_1700_DUTY_STATUSES.has(studyStatuses[memberName] || '');
   }
 
   function applyFixedDispatchToSlot(timeSlot) {
@@ -1015,9 +1016,9 @@
     document.getElementById('parseBtnTime').textContent = state.currentTime;
 
     if (isStudy) {
-      document.getElementById('dispatchRuleHint').textContent = '※ 研習假：應到含全員(含外派，外派不算差勤)；僅「有意願」算實到，其餘計入公差';
+      document.getElementById('dispatchRuleHint').textContent = '※ 研習假：全員(含外派、大隊部)算應到不算差勤，僅「有意願」算實到';
     } else if (is1700) {
-      document.getElementById('dispatchRuleHint').textContent = '※ 1700：大隊部計應到不計差勤；應到人員具研習假資格者從實到扣除並計入研習假差勤';
+      document.getElementById('dispatchRuleHint').textContent = '※ 1700：大隊部計應到不算差勤，2-6隊不計應到；研習假「有意願、無意願」算入研習假差勤';
     } else {
       document.getElementById('dispatchRuleHint').textContent = '※ 外派(大隊部、二～六隊)不計入各班應到與實到';
     }
@@ -1088,33 +1089,31 @@
             return;
           }
 
-          // 此員計入該班與全隊應到
+          // 算入應到
           clsExpected++;
 
           if (t === '研習假') {
-            // 2、研習假即時統計及核對表中：只有「有意願」算實到，其餘人員計入公差
+            // 1、研習假所有人（含外派、大隊部）都算入應到而非差勤，只有「有意願」算實到
             if (st === '有意願') {
               clsPresent++;
+            } else if (DISPATCH_TEAMS.includes(st)) {
+              // 外派與大隊部不算差勤（計入應到、不計入差勤）
+              clsPresent++;
             } else {
-              // 1、研習假外派不算差勤
-              if (DISPATCH_TEAMS.includes(st)) {
-                clsPresent++;
-              } else {
-                const dutyLabel = st === '實到' ? '公差' : st;
-                if (!clsDiffMap[dutyLabel]) clsDiffMap[dutyLabel] = [];
-                clsDiffMap[dutyLabel].push(member);
+              // 其餘非「有意願」人員計入公差/差勤
+              const dutyLabel = st === '實到' ? '公差' : st;
+              if (!clsDiffMap[dutyLabel]) clsDiffMap[dutyLabel] = [];
+              clsDiffMap[dutyLabel].push(member);
 
-                if (!statusGroups[dutyLabel]) statusGroups[dutyLabel] = [];
-                statusGroups[dutyLabel].push({ name: member, classId: c.id });
-              }
+              if (!statusGroups[dutyLabel]) statusGroups[dutyLabel] = [];
+              statusGroups[dutyLabel].push({ name: member, classId: c.id });
             }
             return;
           }
 
           if (t === '1700') {
-            // 3、1700 加入大隊部進應到（不計入差勤），應到人員中只要符合有資格研習假（不論有無意願）都從實到扣除並計入研習假差勤
-            const hasStudyQual = isStudyEligibleForPerson(member);
-            if (hasStudyQual) {
+            // 3、只要在研習假時段屬「有意願、無意願」，1700 就將此人算入研習假差勤
+            if (isStudyWillingOrUnwilling(member)) {
               const diffLabel = '研習假';
               if (!clsDiffMap[diffLabel]) clsDiffMap[diffLabel] = [];
               clsDiffMap[diffLabel].push(member);
@@ -1124,6 +1123,7 @@
               return;
             }
 
+            // 2、1700 大隊部加入應到不算入差勤
             if (st === '實到' || st === '大隊部') {
               clsPresent++;
             } else {
@@ -1214,7 +1214,7 @@
       const cnt = stats.dispatchCounts[team] || 0;
       let tag = '';
       if (t === '研習假') tag = '(計應到・不算差勤)';
-      else if (team === '大隊部' && t === '1700') tag = '(計應到不計差勤)';
+      else if (team === '大隊部' && t === '1700') tag = '(計應到・不算差勤)';
       return `<span><strong>${team}</strong>：${cnt}人${tag}</span>`;
     }).join(' ｜ ');
     document.getElementById('dispatchDetailBar').innerHTML = `🛡️ <strong>外派人數：</strong> ${dispatchHtml}`;
@@ -1397,7 +1397,7 @@
     modalTargetPerson = null;
   }
 
-  // ==================== 5. LINE 回報格式（維持既有研習假與一般差勤格式） ====================
+  // ==================== 5. LINE 回報格式 ====================
   function formatDateParts(dateStr) {
     const weekChars = ['日', '一', '二', '三', '四', '五', '六'];
     let d = new Date();
@@ -1486,7 +1486,6 @@
       return;
     }
 
-    // 一般時段 LINE 回報格式
     document.getElementById('lineReportTitle').textContent = '💬 LINE 回報格式（不分班級・含人名・由多到少排序）';
     const lines = [];
     lines.push(`報告區隊長，以下為 ${dp.full} ${t} 差勤人數統計：`);
