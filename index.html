@@ -635,7 +635,7 @@
   <div class="header-top">
     <div class="app-title">
       📋 班級差勤統計系統
-      <span id="badge1700" class="badge-mode">1700含大隊部・同步研習假差勤</span>
+      <span id="badge1700" class="badge-mode">1700含大隊部・計入實到</span>
       <span id="badgeStudy" class="badge-mode" style="background:#38bdf8;">研習假全員應到・僅有意願實到</span>
     </div>
     <div class="header-actions">
@@ -720,9 +720,9 @@
         </label>
       </div>
       <p style="font-size:12px; color:#64748b; margin:0 0 8px 0;">
-        僅比對人名與差勤/研習狀態（班級名稱、括號、一般敘述不會跳異常）；自動互通「冧 / 㝝」，僅在沒配對到人名或差勤時跳出異常行號。
+        自動抓到差勤與新公差（如「1員熱舞社」會自動去除「1員」只留「熱舞社」並新增公差、同步更新人員狀態）；支援「冧 / 㝝」，僅在沒配對到人名或差勤時跳出異常行號。
       </p>
-      <textarea id="parseInput" class="parse-textarea" placeholder="範例（一般差勤）：&#10;黃聖雅 公假、韋秉言 餐勤&#10;温珮汝 湯淞棋 大美&#10;陳佳㝝 研習假&#10;&#10;範例（研習假各班回報）：&#10;116後管組&#10;符合資格：8員&#10;不符合資格：2員（廖予嫣、許傑程）&#10;有意願：7員（藍沉芹、施宇倫、蘇俊嘉、黎力嘉、潘琦、曹瑞瑜、陳采瑜）&#10;無意願：1員（蔡琇淳）&#10;實到：7員"></textarea>
+      <textarea id="parseInput" class="parse-textarea" placeholder="範例（一般差勤）：&#10;黃聖雅 公假、韋秉言 餐勤&#10;温珮汝 湯淞棋 大美&#10;陳佳㝝 1員熱舞社&#10;&#10;範例（研習假各班回報）：&#10;116後管組&#10;符合資格：8員&#10;不符合資格：2員（廖予嫣、許傑程）&#10;有意願：7員（藍沉芹、施宇倫、蘇俊嘉、黎力嘉、潘琦、曹瑞瑜、陳采瑜）&#10;無意願：1員（蔡琇淳）&#10;實到：7員"></textarea>
       <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
         <button class="btn-primary" onclick="runBatchParse()">🚀 開始解析並套用至 <span id="parseBtnTime">0740</span></button>
         <button class="btn-outline" onclick="document.getElementById('parseInput').value=''">🗑️ 清空輸入框</button>
@@ -748,7 +748,7 @@
         <button class="btn-outline" style="font-size:11.5px; padding:4px 8px;" onclick="syncCurrentDispatchToFixed()">📥 從目前時段帶入外派</button>
       </div>
       <p style="font-size:12px; color:#64748b; margin:0 0 8px 0;">
-        說明：<strong>研習假</strong>全員（含大隊部與外派）計入應到、不算差勤，僅「有意願」算實到；<strong>1700</strong> 大隊部計入應到不算差勤，二～六隊不計入應到，且研習假屬「有意願、無意願」者自動同步更新 1700 狀態為「研習假」並從實到扣除。
+        說明：<strong>研習假</strong>全員（含大隊部與外派）計入應到、不算差勤，僅「有意願」算實到（不連動 1700）；<strong>1700</strong> 大隊部計入應到且視為實到（不算差勤），二～六隊外派不計入應到。
       </p>
       <div class="dispatch-tabs" id="fixedDispatchTabs"></div>
       <div class="form-row">
@@ -764,7 +764,7 @@
         <span>🏷️ 公差與請假項目管理</span>
       </div>
       <div class="form-row">
-        <input type="text" id="newCustomDutyInput" placeholder="輸入新公差名稱（如：衛哨）" />
+        <input type="text" id="newCustomDutyInput" placeholder="輸入新公差名稱（如：熱舞社）" />
         <button class="btn-primary" onclick="addCustomDutyFromInput()">➕ 新增公差</button>
       </div>
       <div id="customDutyListBox" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
@@ -816,7 +816,6 @@
   const DEFAULT_DUTIES = ['班消', '餐勤', '收尾', '燒委', '校隊', '大美', '響委', '水電', '正課', '研習假'];
   const LEAVE_TYPES = ['公假', '休假', '事假', '病假'];
   const STUDY_CATEGORIES = ['有意願', '無意願', '升降旗', '不符合資格', '符合資格'];
-  const STUDY_1700_SYNC_STATUSES = new Set(['有意願', '無意願']);
 
   const DEFAULT_ROSTER = [
     {
@@ -839,7 +838,7 @@
         { id: '117航電', name: '117航電', members: ['尤于綸','朱子雋','吳宥慶','李駿諵','林家宇','邱文謙','徐旭東','高峻傑','張天成','郭昶邑','游家杰','譚博謙','莊俐鈴','蔡郁潔','林曜慶'] },
         { id: '117氣象', name: '117氣象', members: ['杜權恩','汪柏先','高亮宇','高海峻','崔詠豪','楊翔竣','張馨予','陳奕嫻','盧姿瑜','蕭楚軒','羅國瑜'] },
         { id: '117人事', name: '117人事', members: ['吳紘睿','陳宇唐','陳信瑋','陳冠良','湯士緯','詹揚正','嚴可涵','黃威捷'] },
-        { id: '117資管', name: '117資管', members: ['王科穎','呂郁鳴','李承陽','林承甫','林建佑','柳雅翰','連瑞祥','陳育倫','陳佳㝝','田怡華','林紋菁','沈起安'] },
+        { id: '117資管', name: '117資管', members: ['王科穎','呂紹鳴','李承陽','林承甫','林建佑','柳雅翰','連瑞祥','陳育倫','陳佳㝝','田怡華','林紋菁','沈起安'] },
         { id: '117後管', name: '117後管', members: ['朱國源','李誠瑋','許禮鈞','廖一錡','蔣榮蒼','劉芳妤','王昱翔'] }
       ]
     },
@@ -874,7 +873,7 @@
   const IGNORE_NON_NAME_REGEX = /^(116|117|專軍|115-1|班|組|隊|年班|雷達|通訊|航電|氣象|人事|資管|後管|海軍測量|攔管|通資電|應到|實到|外派|公差|請假|人數|合計|總計|名單|接龍|回報|差勤|研習假|符合資格|不符合資格|有意願|無意願|升降旗|降旗|報告區隊長|以下為|請區隊長核示|謝謝區隊長|各教授班|各類總計|合計未外出|\d+員?|[一二三四五六七八九十]+員?)$/i;
 
   // ==================== 2. 狀態儲存與初始化 ====================
-  const STORAGE_KEY = 'attendance_sys_v9_study_1700_verified';
+  const STORAGE_KEY = 'attendance_sys_v10_study_decoupled_and_duty_parser';
 
   let state = {
     currentTime: '0740',
@@ -898,13 +897,17 @@
       console.error('讀取儲存資料失敗', e);
     }
 
-    const nameFixes = { '陳佳冧': '陳佳㝝' };
+    const nameFixes = { '陳佳冧': '陳佳㝝', '呂郁鳴': '呂紹鳴' };
     state.roster.forEach(g => {
       g.classes.forEach(c => {
         c.members = c.members
           .filter(m => m !== '朱靜茹')
           .map(m => nameFixes[m] || m);
       });
+    });
+
+    DISPATCH_TEAMS.forEach(t => {
+      state.fixedDispatch[t] = (state.fixedDispatch[t] || []).map(n => nameFixes[n] || n);
     });
 
     TIME_SLOTS.forEach(t => {
@@ -914,13 +917,17 @@
       } else {
         state.records[t].statuses = state.records[t].statuses || {};
         delete state.records[t].statuses['朱靜茹'];
+        Object.entries(nameFixes).forEach(([oldN, newN]) => {
+          if (state.records[t].statuses[oldN]) {
+            state.records[t].statuses[newN] = state.records[t].statuses[oldN];
+            delete state.records[t].statuses[oldN];
+          }
+        });
         state.records[t].noGather = state.records[t].noGather || {};
         state.records[t].checked = state.records[t].checked || {};
         state.records[t].notes = state.records[t].notes || {};
       }
     });
-
-    syncStudyTo1700Statuses();
 
     const dateInput = document.getElementById('reportDateInput');
     if (dateInput && !dateInput.value) {
@@ -930,30 +937,6 @@
       const dd = String(now.getDate()).padStart(2, '0');
       dateInput.value = `${yyyy}-${mm}-${dd}`;
     }
-  }
-
-  function syncStudyTo1700Statuses() {
-    const studyRec = state.records['研習假'];
-    const rec1700 = state.records['1700'];
-    if (!studyRec || !rec1700) return;
-
-    const allMembers = [];
-    state.roster.forEach(g => g.classes.forEach(c => c.members.forEach(m => allMembers.push(m))));
-
-    allMembers.forEach(m => {
-      const studySt = studyRec.statuses[m] || '';
-      if (STUDY_1700_SYNC_STATUSES.has(studySt)) {
-        rec1700.statuses[m] = '研習假';
-      } else if (rec1700.statuses[m] === '研習假') {
-        let restored = '實到';
-        DISPATCH_TEAMS.forEach(team => {
-          if ((state.fixedDispatch[team] || []).includes(m)) {
-            restored = team;
-          }
-        });
-        rec1700.statuses[m] = restored;
-      }
-    });
   }
 
   function saveState() {
@@ -974,6 +957,14 @@
 
   function normalizeName(str) {
     return (str || '').replace(/[㝝冧]/g, '㝝').trim();
+  }
+
+  function cleanDutyLabel(raw) {
+    return String(raw || '')
+      .replace(/^[\d一二三四五六七八九十]+(?:\s*員)?\s*/, '')
+      .replace(/\s*員$/, '')
+      .replace(/公差$/, '')
+      .trim();
   }
 
   function getAllRosterMap() {
@@ -1031,9 +1022,9 @@
     document.getElementById('parseBtnTime').textContent = state.currentTime;
 
     if (isStudy) {
-      document.getElementById('dispatchRuleHint').textContent = '※ 研習假：全員(含外派、大隊部)算應到不算差勤，僅「有意願」算實到';
+      document.getElementById('dispatchRuleHint').textContent = '※ 研習假：全員(含外派、大隊部)算應到不算差勤，僅「有意願」算實到（不連動1700）';
     } else if (is1700) {
-      document.getElementById('dispatchRuleHint').textContent = '※ 1700：大隊部計應到不算差勤，2-6隊不計應到；研習假「有意願/無意願」已自動同步1700狀態為研習假';
+      document.getElementById('dispatchRuleHint').textContent = '※ 1700：大隊部計入應到且視為實到(不算差勤)，二～六隊外派不計入應到';
     } else {
       document.getElementById('dispatchRuleHint').textContent = '※ 外派(大隊部、二～六隊)不計入各班應到與實到';
     }
@@ -1063,7 +1054,6 @@
     const prevTime = TIME_SLOTS[prevIdx];
     if (!confirm(`確定要將【${prevTime}】的差勤狀態複製覆蓋到【${state.currentTime}】嗎？`)) return;
     state.records[state.currentTime] = JSON.parse(JSON.stringify(state.records[prevTime]));
-    syncStudyTo1700Statuses();
     saveState();
     renderAll();
     showToast(`已從 ${prevTime} 複製狀態至 ${state.currentTime}`);
@@ -1073,7 +1063,6 @@
     if (!confirm(`確定要重置【${state.currentTime}】為預設狀態（保留固定外派名單）嗎？`)) return;
     state.records[state.currentTime] = { statuses: {}, noGather: {}, checked: {}, notes: {} };
     applyFixedDispatchToSlot(state.currentTime);
-    syncStudyTo1700Statuses();
     saveState();
     renderAll();
     showToast(`已重置 ${state.currentTime}（保留固定外派）`);
@@ -1214,7 +1203,7 @@
       const cnt = stats.dispatchCounts[team] || 0;
       let tag = '';
       if (t === '研習假') tag = '(計應到・不算差勤)';
-      else if (team === '大隊部' && t === '1700') tag = '(計應到・不算差勤)';
+      else if (team === '大隊部' && t === '1700') tag = '(計應到・視為實到)';
       return `<span><strong>${team}</strong>：${cnt}人${tag}</span>`;
     }).join(' ｜ ');
     document.getElementById('dispatchDetailBar').innerHTML = `🛡️ <strong>外派人數：</strong> ${dispatchHtml}`;
@@ -1362,11 +1351,8 @@
     renderLineReport(computeStats());
   }
 
-  function setPersonStatusAndSync(name, status) {
+  function setPersonStatus(name, status) {
     state.records[state.currentTime].statuses[name] = status;
-    if (state.currentTime === '研習假') {
-      syncStudyTo1700Statuses();
-    }
     saveState();
     renderAll();
   }
@@ -1374,7 +1360,7 @@
   let modalTargetPerson = null;
   function handlePersonClick(name) {
     if (state.activeBrush !== null) {
-      setPersonStatusAndSync(name, state.activeBrush);
+      setPersonStatus(name, state.activeBrush);
       return;
     }
     modalTargetPerson = name;
@@ -1392,7 +1378,7 @@
 
   function applyPersonStatusFromModal(status) {
     if (modalTargetPerson) {
-      setPersonStatusAndSync(modalTargetPerson, status);
+      setPersonStatus(modalTargetPerson, status);
     }
     closePersonModal();
   }
@@ -1567,7 +1553,18 @@
     if (KEYWORD_SYNONYMS[rawWord]) return KEYWORD_SYNONYMS[rawWord];
     const allValid = ['實到', ...DISPATCH_TEAMS, ...getAllDuties(), ...LEAVE_TYPES, ...STUDY_CATEGORIES];
     if (allValid.includes(rawWord)) return rawWord;
-    return rawWord;
+    return cleanDutyLabel(rawWord);
+  }
+
+  function registerAutoDuty(rawLabel) {
+    const cleaned = cleanDutyLabel(rawLabel);
+    if (!cleaned) return null;
+    if (KEYWORD_SYNONYMS[cleaned]) return KEYWORD_SYNONYMS[cleaned];
+    if (['實到', ...DISPATCH_TEAMS, ...getAllDuties(), ...LEAVE_TYPES, ...STUDY_CATEGORIES].includes(cleaned)) {
+      return cleaned;
+    }
+    state.customDuties.push(cleaned);
+    return cleaned;
   }
 
   function runBatchParse() {
@@ -1627,27 +1624,52 @@
       });
       foundPeople.sort((a, b) => a.pos - b.pos);
 
+      // 優先抓「(數字)員(公差名稱)」模式，例如「1員熱舞社」→ 只留「熱舞社」
+      const countDutyMatches = [...scanStr.matchAll(/(?:[\d一二三四五六七八九十]+)\s*員\s*([\u4e00-\u9fa5㝝冧A-Za-z0-9]{1,10})/g)];
+      countDutyMatches.forEach(m => {
+        const rawDuty = m[1];
+        if (!IGNORE_NON_NAME_REGEX.test(rawDuty) && !/資格|意願|實到|應到|統計|回報|核示/.test(rawDuty)) {
+          const prevLen = state.customDuties.length;
+          const dutyName = registerAutoDuty(rawDuty);
+          if (dutyName) {
+            if (state.customDuties.length > prevLen) autoCreatedDuties.add(dutyName);
+            const fullMatch = m[0];
+            const mPos = scanStr.indexOf(fullMatch);
+            foundKeywords.push({
+              raw: fullMatch,
+              canonical: dutyName,
+              pos: mPos >= 0 ? mPos : 0,
+              end: mPos >= 0 ? mPos + fullMatch.length : fullMatch.length
+            });
+            if (mPos >= 0) {
+              scanStr = scanStr.slice(0, mPos) + '＃'.repeat(fullMatch.length) + scanStr.slice(mPos + fullMatch.length);
+            }
+          }
+        }
+      });
+
       if (foundKeywords.length > 0) {
         currentLineStatus = foundKeywords[0].canonical;
       }
 
-      const leftoverChunks = scanStr.match(/[\u4e00-\u9fa5㝝冧]{2,4}/g) || [];
+      const leftoverChunks = scanStr.match(/[\u4e00-\u9fa5㝝冧]{2,6}/g) || [];
       leftoverChunks.forEach(chunk => {
         if (IGNORE_NON_NAME_REGEX.test(chunk)) return;
         if (/[班組隊系科股部假差哨旗]|資格|意願|實到|應到|統計|回報|核示/.test(chunk)) return;
 
         if (foundPeople.length > 0 && foundKeywords.length === 0) {
-          const cleanDutyName = chunk.replace(/公差$/, '') || chunk;
-          if (!getAllDuties().includes(cleanDutyName) && !LEAVE_TYPES.includes(cleanDutyName) && !DISPATCH_TEAMS.includes(cleanDutyName) && !STUDY_CATEGORIES.includes(cleanDutyName)) {
-            state.customDuties.push(cleanDutyName);
-            autoCreatedDuties.add(cleanDutyName);
+          const prevLen = state.customDuties.length;
+          const cleanDutyName = registerAutoDuty(chunk);
+          if (cleanDutyName) {
+            if (state.customDuties.length > prevLen) autoCreatedDuties.add(cleanDutyName);
+            foundKeywords.push({
+              raw: chunk,
+              canonical: cleanDutyName,
+              pos: normLine.indexOf(chunk),
+              end: normLine.indexOf(chunk) + chunk.length
+            });
+            currentLineStatus = cleanDutyName;
           }
-          foundKeywords.push({
-            raw: chunk,
-            canonical: cleanDutyName,
-            pos: normLine.indexOf(chunk),
-            end: normLine.indexOf(chunk) + chunk.length
-          });
         } else if (foundPeople.length === 0 && foundKeywords.length === 0) {
           alerts.push({
             lineIndex: idx,
@@ -1688,9 +1710,6 @@
       }
     });
 
-    if (state.currentTime === '研習假') {
-      syncStudyTo1700Statuses();
-    }
     saveState();
     renderAll();
 
@@ -1820,7 +1839,6 @@
         }
       });
     }
-    syncStudyTo1700Statuses();
     saveState();
     renderAll();
     renderSettingsTab();
@@ -1854,7 +1872,7 @@
 
   function addCustomDutyFromInput() {
     const inp = document.getElementById('newCustomDutyInput');
-    const val = inp.value.trim();
+    const val = cleanDutyLabel(inp.value);
     if (!val) return;
     if (getAllDuties().includes(val) || LEAVE_TYPES.includes(val) || DISPATCH_TEAMS.includes(val)) {
       showToast('該項目已存在');
