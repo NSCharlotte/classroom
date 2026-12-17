@@ -635,7 +635,7 @@
   <div class="header-top">
     <div class="app-title">
       📋 班級差勤統計系統
-      <span id="badge1700" class="badge-mode">1700含大隊部・自動同步研習假差勤</span>
+      <span id="badge1700" class="badge-mode">1700含大隊部・同步研習假差勤</span>
       <span id="badgeStudy" class="badge-mode" style="background:#38bdf8;">研習假全員應到・僅有意願實到</span>
     </div>
     <div class="header-actions">
@@ -874,7 +874,7 @@
   const IGNORE_NON_NAME_REGEX = /^(116|117|專軍|115-1|班|組|隊|年班|雷達|通訊|航電|氣象|人事|資管|後管|海軍測量|攔管|通資電|應到|實到|外派|公差|請假|人數|合計|總計|名單|接龍|回報|差勤|研習假|符合資格|不符合資格|有意願|無意願|升降旗|降旗|報告區隊長|以下為|請區隊長核示|謝謝區隊長|各教授班|各類總計|合計未外出|\d+員?|[一二三四五六七八九十]+員?)$/i;
 
   // ==================== 2. 狀態儲存與初始化 ====================
-  const STORAGE_KEY = 'attendance_sys_v8_auto_1700_study_sync';
+  const STORAGE_KEY = 'attendance_sys_v9_study_1700_verified';
 
   let state = {
     currentTime: '0740',
@@ -932,7 +932,6 @@
     }
   }
 
-  // 只要在「研習假」時段屬於「有意願」或「無意願」，自動同步更新 1700 人員狀態為「研習假」
   function syncStudyTo1700Statuses() {
     const studyRec = state.records['研習假'];
     const rec1700 = state.records['1700'];
@@ -946,7 +945,6 @@
       if (STUDY_1700_SYNC_STATUSES.has(studySt)) {
         rec1700.statuses[m] = '研習假';
       } else if (rec1700.statuses[m] === '研習假') {
-        // 若不再是研習假「有意願 / 無意願」，還原為固定外派或實到
         let restored = '實到';
         DISPATCH_TEAMS.forEach(team => {
           if ((state.fixedDispatch[team] || []).includes(m)) {
